@@ -53,15 +53,21 @@
             <label class="lbl" for="oTime">送達時間</label>
             <input id="oTime" type="time" class="inp">
           </div>
-          <div>
-            <label class="lbl" for="oQty">便當數量</label>
-            <div class="qty-wrap"><input id="oQty" type="number" inputmode="numeric" min="1" step="1" class="inp" placeholder="例：20"><span>顆</span></div>
+          <div class="two tight">
+            <div>
+              <label class="lbl" for="oQty">便當（顆）</label>
+              <input id="oQty" type="number" inputmode="numeric" min="1" step="1" class="inp num" placeholder="20">
+            </div>
+            <div>
+              <label class="lbl" for="oSoup">湯（份）</label>
+              <input id="oSoup" type="number" inputmode="numeric" min="0" step="1" class="inp num" value="0">
+            </div>
           </div>
         </div>
         <div class="two">
           <div>
-            <label class="lbl" for="oSoup">湯數量</label>
-            <div class="qty-wrap"><input id="oSoup" type="number" inputmode="numeric" min="0" step="1" class="inp" value="0"><span>份</span></div>
+            <span class="lbl">收據</span>
+            <label class="check in-grid"><input id="oReceipt" type="checkbox"><span>🧾 需要收據</span></label>
           </div>
           <div>
             <span class="lbl">外送員</span>
@@ -71,7 +77,6 @@
             </div>
           </div>
         </div>
-        <label class="check"><input id="oReceipt" type="checkbox"><span>🧾 需要收據</span></label>
         <button id="addOrderBtn" class="btn add big" type="button">＋ 加入訂單</button>
         <button id="cancelEditBtn" class="btn big hidden" type="button">取消編輯</button>
       </div>
@@ -149,7 +154,8 @@
         <label class="lbl" for="sApi">Apps Script 網址</label>
         <input id="sApi" class="inp" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
         <label class="lbl" for="sToken">通關密碼</label>
-        <input id="sToken" class="inp" autocomplete="off" autocapitalize="characters">
+        <input id="sToken" class="inp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <p class="hint">密碼大小寫有分別（A 和 a 不一樣），請照試算表「設定」分頁 B1 一模一樣輸入。</p>
         <p class="hint">網址和密碼只存在這台裝置上，不會出現在公開的程式碼裡。</p>
       </div>
       <button id="saveSettingsBtn" class="btn calc big" type="button">儲存設定並測試連線</button>

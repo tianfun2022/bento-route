@@ -1,7 +1,7 @@
 /* 添飯外送路線 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.4（2026-12）';
+const VERSION = 'v1.6（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -688,7 +688,7 @@ async function saveSettings() {
   settings.motoCap = Math.max(1, num('sMotoCap', 50)); settings.carCap = Math.max(1, num('sCarCap', 150)); settings.reloadMin = num('sReload', 5);
   { const f = num('sSoupF', 2 / 3); settings.soupFactor = Math.abs(f - 0.67) < 0.006 ? 2 / 3 : Math.max(0, f); }
   renderVehicle();
-  settings.apiUrl = $('sApi').value.trim(); settings.token = $('sToken').value.trim().toUpperCase();
+  settings.apiUrl = $('sApi').value.trim(); settings.token = $('sToken').value.trim(); // 大小寫有分別，照原樣比對
   saveAll();
   const msg = $('settingsMsg');
   if (!apiReady()) { msg.textContent = '已儲存（尚未填 Apps Script 網址或密碼，目前只用本機資料）'; updateBadge(); return; }

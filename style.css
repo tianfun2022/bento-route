@@ -46,7 +46,8 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 14px calc(96px + env(safe
 .qty-wrap { position: relative; }
 .qty-wrap .inp { padding-right: 44px; font-weight: 700; }
 .qty-wrap span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.two > div { min-width: 0; }
 .row { margin-bottom: 12px; }
 
 /* 按鈕 */
@@ -220,4 +221,20 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 .seq td.strong:nth-child(2) { min-width: 6.5em; }
 .seq td, .seq th { padding-left: 6px; padding-right: 6px; }
 #oDriverSeg .drv-btn { font-size: .95rem; white-space: nowrap; }
-@media (max-width: 380px) { #oDriverSeg .drv-btn { font-size: .85rem; } }
+@media (max-width: 380px) { #oDriverSeg .drv-btn { font-size: .8rem; } }
+
+/* 便當／湯 並排在同一格 */
+.two.tight { gap: 8px; }
+.qty-wrap.sm .inp { padding: 12px 30px 12px 12px; }
+.qty-wrap.sm span { right: 10px; font-size: .95rem; }
+.check.in-grid { margin-top: 0; min-height: 52px; height: 52px; padding: 6px 12px; gap: 10px; white-space: nowrap; }
+@media (max-width: 380px) { .check.in-grid { font-size: .9rem; padding: 6px 8px; } .check.in-grid input { width: 22px; height: 22px; } }
+
+.inp.num { padding: 12px 6px; text-align: center; font-weight: 800; font-size: 1.25rem; -moz-appearance: textfield; }
+.inp.num::-webkit-outer-spin-button, .inp.num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#oTime { padding-left: 10px; padding-right: 8px; }
+.seg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#oDriverSeg { gap: 6px; }
+#oDriverSeg .drv-btn { min-width: 0; padding: 0 4px; font-size: .9rem; }
+.two.tight .lbl { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+@media (max-width: 400px) { .two.tight .lbl { font-size: .8rem; } #oTime { font-size: 1rem; } }
