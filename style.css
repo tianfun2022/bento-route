@@ -6,6 +6,7 @@
  *   計算 --calc  ：深藍黑，排路線、計算、測試連線
  *   導航 --nav   ：開啟 Google 地圖（Google 藍）
  *   機車 --moto  ：橘　　汽車 --car：紫
+ *   外送員 1 --d1 ：深青　外送員 2 --d2：咖啡金（標籤、切換鈕）
  *   警示 --bad   ：誤差超過 15 分鐘、刪除（暗紅＋⚠️ 圖示＋淡紅底，和新增按鈕區隔）
  * ========================================================== */
 :root {
@@ -15,6 +16,7 @@
   --nav: #1a73e8; --nav-d: #1557b0;
   --moto: #ef6c00; --moto-bg: #fff3e6;
   --car: #6a3fb5; --car-bg: #f1ebfa;
+  --d1: #0f5f66; --d2: #8a5a00;
   --card: #fff; --ink: #1e2a2c; --muted: #5f7173; --line: #cfe2e4;
   --ok: #2e7d4f; --warn: #b26a00; --bad: #b3261e;
   --badbg: #fdecea; --warnbg: #fff4e0; --okbg: #e8f5ec;
@@ -185,3 +187,37 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
   background: #222; color: #fff; padding: 12px 18px; border-radius: 12px; z-index: 10; max-width: 90vw; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* 外送員 */
+.drv-seg { gap: 8px; }
+.drv-btn { min-height: 52px; border-radius: 12px; border: 2px solid var(--line); background: #fff; color: var(--muted);
+  font-size: 1.05rem; font-weight: 800; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: transform .12s var(--ease), background .15s, border-color .15s, box-shadow .15s; }
+.drv-btn small { font-size: .8rem; font-weight: 600; }
+.drv-btn:active { transform: scale(.97); }
+.drv-btn.d1:hover { border-color: var(--d1); } .drv-btn.d2:hover { border-color: var(--d2); }
+.drv-btn.d1.on { background: var(--d1); border-color: var(--d1); color: #fff; box-shadow: 0 4px 12px rgba(15,95,102,.3); }
+.drv-btn.d2.on { background: var(--d2); border-color: var(--d2); color: #fff; box-shadow: 0 4px 12px rgba(138,90,0,.3); }
+.drv-seg.big .drv-btn { min-height: 64px; font-size: 1.15rem; }
+.drv-seg.big { margin-bottom: 4px; }
+#vehHint { margin: 4px 2px 8px; }
+.tag { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: .8rem; font-weight: 800; color: #fff; margin-right: 6px; vertical-align: 2px; }
+.tag.d1 { background: var(--d1); } .tag.d2 { background: var(--d2); }
+.item .soup { background: #fff4e0; color: #8a5a00; }
+.contact { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .95rem; }
+.call { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; font-weight: 800; color: var(--add);
+  border: 2px solid #f3c2c3; border-radius: 999px; padding: 4px 12px; background: #fff; }
+.call:hover { background: #fff0f0; }
+
+/* 收據勾選 */
+.check { display: flex; align-items: center; gap: 12px; margin-top: 12px; min-height: 52px; padding: 8px 14px; border: 2px solid var(--line);
+  border-radius: 12px; background: #fff; cursor: pointer; font-weight: 700; transition: border-color .15s, background .15s; }
+.check:hover { border-color: var(--brand); }
+.check input { width: 26px; height: 26px; accent-color: var(--brand); margin: 0; }
+.check:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); }
+.receipt { display: inline-block; margin-top: 4px; margin-left: 4px; border-radius: 999px; padding: 2px 10px; font-size: .9rem; font-weight: 800;
+  background: #fff; color: var(--brand-d); border: 2px solid var(--brand); }
+.seq td.strong:nth-child(2) { min-width: 6.5em; }
+.seq td, .seq th { padding-left: 6px; padding-right: 6px; }
+#oDriverSeg .drv-btn { font-size: .95rem; white-space: nowrap; }
+@media (max-width: 380px) { #oDriverSeg .drv-btn { font-size: .85rem; } }

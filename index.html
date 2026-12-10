@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>添飯外送路線</title>
+  <title>添飯外送路線規劃</title>
   <meta name="theme-color" content="#168790">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="外送路線">
+  <meta name="apple-mobile-web-app-title" content="添飯外送路線規劃">
   <meta name="robots" content="noindex">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -17,7 +17,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><img src="icons/logo.png" alt="添飯">外送路線</div>
+    <div class="brand"><img src="icons/logo.png" alt="添飯">添飯外送路線規劃</div>
     <button id="syncBadge" class="badge" type="button">…</button>
   </header>
 
@@ -40,6 +40,16 @@
         <input id="oAddr" class="inp" autocomplete="off" placeholder="例：東勢區正一街8號">
         <div class="two">
           <div>
+            <label class="lbl" for="oContact">聯絡人（可不填）</label>
+            <input id="oContact" class="inp" autocomplete="off" placeholder="例：王小姐">
+          </div>
+          <div>
+            <label class="lbl" for="oPhone">聯絡電話（可不填）</label>
+            <input id="oPhone" type="tel" inputmode="tel" class="inp" autocomplete="off" placeholder="例：0912345678">
+          </div>
+        </div>
+        <div class="two">
+          <div>
             <label class="lbl" for="oTime">送達時間</label>
             <input id="oTime" type="time" class="inp">
           </div>
@@ -48,6 +58,20 @@
             <div class="qty-wrap"><input id="oQty" type="number" inputmode="numeric" min="1" step="1" class="inp" placeholder="例：20"><span>顆</span></div>
           </div>
         </div>
+        <div class="two">
+          <div>
+            <label class="lbl" for="oSoup">湯數量</label>
+            <div class="qty-wrap"><input id="oSoup" type="number" inputmode="numeric" min="0" step="1" class="inp" value="0"><span>份</span></div>
+          </div>
+          <div>
+            <span class="lbl">外送員</span>
+            <div class="seg drv-seg" id="oDriverSeg" role="group" aria-label="外送員">
+              <button class="drv-btn d1 on" data-odriver="1" type="button">外送員 1</button>
+              <button class="drv-btn d2" data-odriver="2" type="button">外送員 2</button>
+            </div>
+          </div>
+        </div>
+        <label class="check"><input id="oReceipt" type="checkbox"><span>🧾 需要收據</span></label>
         <button id="addOrderBtn" class="btn add big" type="button">＋ 加入訂單</button>
         <button id="cancelEditBtn" class="btn big hidden" type="button">取消編輯</button>
       </div>
@@ -61,11 +85,16 @@
 
     <!-- 路線 -->
     <section id="page-route" class="page">
+      <div class="seg drv-seg big" id="rDriverSeg" role="group" aria-label="外送員">
+        <button class="drv-btn d1" data-rdriver="1" type="button">外送員 1<small id="rDrv1Cnt"></small></button>
+        <button class="drv-btn d2" data-rdriver="2" type="button">外送員 2<small id="rDrv2Cnt"></small></button>
+      </div>
+      <p class="hint" id="vehHint"></p>
       <div class="seg" role="group" aria-label="交通工具">
         <button class="seg-btn moto" data-vehicle="moto" type="button"><span class="vi">🛵</span>機車<small id="motoCapTxt"></small></button>
         <button class="seg-btn car" data-vehicle="car" type="button"><span class="vi">🚗</span>汽車<small id="carCapTxt"></small></button>
       </div>
-      <button id="calcBtn" class="btn calc big" type="button">計算最佳路線</button>
+      <button id="calcBtn" class="btn calc big" type="button">計算最佳路線（兩位外送員）</button>
       <div id="routeOut"></div>
     </section>
 
@@ -96,6 +125,10 @@
           <div><label class="lbl" for="sMoto">機車時間係數</label><input id="sMoto" type="number" inputmode="decimal" step="0.05" min="0.3" max="1.5" class="inp"></div>
           <div><label class="lbl" for="sSpeed">離線估算車速（汽車 km/h）</label><input id="sSpeed" type="number" inputmode="numeric" min="10" max="90" class="inp"></div>
         </div>
+        <label class="lbl" for="sLead">每趟出門：比第一站要求時間至少提早（分鐘）</label>
+        <input id="sLead" type="number" inputmode="numeric" min="0" class="inp">
+        <p class="hint">例：第一站要求 11:00、提早 10 分 → 10:50 出門。路程比較遠時會再提早，保證第一站不遲到。出門時間一律取整 10 分。</p>
+        <p class="hint">送完一站後，若離下一單還有超過 15 分鐘的空檔、而且來得及回店，系統會自動安排「回店整備」再出門。</p>
         <p class="hint">機車時間＝汽車時間 × 係數（0.85 代表機車比汽車快約 15%）。誤差容許：15 分鐘。</p>
       </div>
       <div class="card">
@@ -104,6 +137,9 @@
           <div><label class="lbl" for="sMotoCap">機車一趟最多（顆）</label><input id="sMotoCap" type="number" inputmode="numeric" min="1" class="inp"></div>
           <div><label class="lbl" for="sCarCap">汽車一趟最多（顆）</label><input id="sCarCap" type="number" inputmode="numeric" min="1" class="inp"></div>
         </div>
+        <label class="lbl" for="sSoupF">湯 1 份佔幾顆便當的空間</label>
+        <input id="sSoupF" type="number" inputmode="decimal" min="0" step="0.01" class="inp">
+        <p class="hint">預設 0.67（三分之二）：30 份湯約等於 20 顆便當。</p>
         <label class="lbl" for="sReload">回店補貨時間（分鐘）</label>
         <input id="sReload" type="number" inputmode="numeric" min="0" class="inp">
         <p class="hint">一趟裝不下時，系統會自動安排中途回店補貨再出發，並把來回時間算進去。</p>
