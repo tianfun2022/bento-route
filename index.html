@@ -130,10 +130,12 @@
           <div><label class="lbl" for="sMoto">機車時間係數</label><input id="sMoto" type="number" inputmode="decimal" step="0.05" min="0.3" max="1.5" class="inp"></div>
           <div><label class="lbl" for="sSpeed">離線估算車速（汽車 km/h）</label><input id="sSpeed" type="number" inputmode="numeric" min="10" max="90" class="inp"></div>
         </div>
-        <label class="lbl" for="sLead">每趟出門：比第一站要求時間至少提早（分鐘）</label>
-        <input id="sLead" type="number" inputmode="numeric" min="0" class="inp">
-        <p class="hint">例：第一站要求 11:00、提早 10 分 → 10:50 出門。路程比較遠時會再提早，保證第一站不遲到。出門時間一律取整 10 分。</p>
-        <p class="hint">送完一站後，若離下一單還有超過 15 分鐘的空檔、而且來得及回店，系統會自動安排「回店整備」再出門。</p>
+        <div class="two">
+          <div><label class="lbl" for="sLead">平常提早幾分送到</label><input id="sLead" type="number" inputmode="numeric" min="0" class="inp"></div>
+          <div><label class="lbl" for="sEarly">客人最多可接受提早（分）</label><input id="sEarly" type="number" inputmode="numeric" min="0" class="inp"></div>
+        </div>
+        <p class="hint">客人指定時間前 15 分鐘到指定時間之間送到，都算準時。平常盡量提早 10 分左右送到；只有在能讓後面的客人不遲到時，才會用到 15 分鐘的空間。出門時間一律取整 10 分。</p>
+        <p class="hint">送完一站後若離下一單還有空檔，系統會比較「回店整備」和「在附近等、多送幾單」，挑整體比較準時的做法。</p>
         <p class="hint">機車時間＝汽車時間 × 係數（0.85 代表機車比汽車快約 15%）。誤差容許：15 分鐘。</p>
       </div>
       <div class="card">

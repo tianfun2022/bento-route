@@ -1,7 +1,7 @@
 /* 添飯外送路線 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.6（2026-12）';
+const VERSION = 'v1.9（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -16,18 +16,19 @@ const DEFAULT_SETTINGS = {
   shopAddress: '台中市東勢區豐勢路234號',
   shopLat: 24.2577, shopLng: 120.8286, shopGeoFor: '', // 先用東勢市區大概位置，連線後自動精準定位
   dwellMin: 3, prepMin: 10, motoFactor: 0.85, carSpeed: 35,
-  motoCap: 50, carCap: 150, reloadMin: 5, soupFactor: 2 / 3, leadMin: 10,
+  motoCap: 50, carCap: 150, reloadMin: 5, soupFactor: 2 / 3, leadMin: 10, earlyMax: 15,
   apiUrl: '', token: '', vehicle: 'moto', vehicles: { 1: 'moto', 2: 'moto' }
 };
 let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
 if (!settings.vehicles || !settings.vehicles[1]) settings.vehicles = { 1: settings.vehicle || 'moto', 2: 'moto' };
 let customers = store.get('customers', []);     // [{id,name,address,note,lat,lng,geo,updatedAt,deleted}]
 let outbox = store.get('outbox', []);           // 還沒上傳到試算表的客戶 id
+let orderOutbox = store.get('orderOutbox', []); // 還沒上傳到試算表的訂單 id
 let ordersByDate = store.get('orders', {});     // {'2026-12-10': [{id,customerId,name,address,time,qty}]}
 let lastRoute = store.get('lastRoute', null);
 
 function saveAll() {
-  store.set('settings', settings); store.set('customers', customers); store.set('outbox', outbox);
+  store.set('settings', settings); store.set('customers', customers); store.set('outbox', outbox); store.set('orderOutbox', orderOutbox);
   store.set('orders', ordersByDate); store.set('lastRoute', lastRoute);
 }
 
@@ -95,15 +96,46 @@ async function sync({ quiet = true } = {}) {
     const map = new Map(customers.map((c) => [c.id, c]));
     server.forEach((s) => { if (!keepLocal.has(s.id)) map.set(s.id, s); });
     customers = [...map.values()];
-    // 3) 店家地址沒精準定位過就定位一次
+    // 3) 訂單：上傳這台裝置新增/修改/刪除的，再抓最近 7 天所有裝置的訂單
+    await syncOrders();
+    // 4) 店家地址沒精準定位過就定位一次
     if (settings.shopGeoFor !== settings.shopAddress) await geocodeShop();
-    saveAll(); renderAll();
+    saveAll(); renderAll(); renderRouteView();
     if (!quiet) toast('✅ 已同步');
     return true;
   } catch (e) {
     if (!quiet) toast('同步失敗：' + e.message, 3500);
     return false;
   } finally { syncing = false; updateBadge(); }
+}
+
+function findOrder(id) {
+  for (const d of Object.keys(ordersByDate)) { const o = ordersByDate[d].find((x) => x.id === id); if (o) return o; }
+  return null;
+}
+const daysAgo = (n) => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+async function syncOrders() {
+  const from = daysAgo(7);
+  const ids = [...new Set(orderOutbox)];
+  const pending = ids.map(findOrder).filter(Boolean);
+  const server = pending.length
+    ? (await api('upsertOrders', { orders: pending, from })).orders
+    : (await api('listOrders', { from })).orders;
+  orderOutbox = orderOutbox.filter((id) => !ids.includes(id));
+  const keepLocal = new Set(orderOutbox);
+  server.forEach((so) => {
+    if (keepLocal.has(so.id) || !so.date) return;
+    const list = (ordersByDate[so.date] = ordersByDate[so.date] || []);
+    const i = list.findIndex((x) => x.id === so.id);
+    if (i < 0) list.push(so);
+    else if ((so.updatedAt || 0) >= (list[i].updatedAt || 0)) list[i] = so;
+  });
+}
+
+function markOrderChanged(o) {
+  o.date = o.date || currentDate; o.updatedAt = Date.now();
+  orderOutbox.push(o.id);
 }
 
 async function geocodeShop() {
@@ -121,7 +153,7 @@ function updateBadge() {
   if (!online()) { b.textContent = '📴 離線'; b.classList.add('off'); }
   else if (!apiReady()) { b.textContent = '⚙️ 尚未連線'; }
   else if (syncing) { b.textContent = '🔄 同步中'; }
-  else if (outbox.length) { b.textContent = `⏫ ${new Set(outbox).size} 筆待上傳`; }
+  else if (outbox.length || orderOutbox.length) { b.textContent = `⏫ ${new Set(outbox).size + new Set(orderOutbox).size} 筆待上傳`; }
   else { b.textContent = '✅ 已同步'; }
 }
 
@@ -180,7 +212,8 @@ let editingOrderId = null;
 let orderDriver = 1;   // 新增訂單時選的外送員（沒選＝1）
 let routeDriver = 1;   // 路線頁正在看的外送員
 let flashOrderId = null;
-const orders = () => (ordersByDate[currentDate] = ordersByDate[currentDate] || []);
+const ordersAll = () => (ordersByDate[currentDate] = ordersByDate[currentDate] || []);   // 含已刪除（要同步刪除給其他裝置）
+const orders = () => ordersAll().filter((o) => !o.deleted);
 
 function pruneOldOrders() {
   const cutoff = Date.now() - 14 * 864e5;
@@ -274,11 +307,12 @@ function submitOrder() {
     }
   }
 
-  const o = { id: editingOrderId || uid(), customerId: c.id, name: c.name, address: c.address, time, qty, soup, contact, phone, receipt, driver: orderDriver };
-  const list = orders();
+  const o = { id: editingOrderId || uid(), date: currentDate, customerId: c.id, name: c.name, address: c.address, time, qty, soup, contact, phone, receipt, driver: orderDriver };
+  markOrderChanged(o);
+  const list = ordersAll();
   const i = list.findIndex((x) => x.id === o.id);
   if (i >= 0) list[i] = o; else list.push(o);
-  flashOrderId = o.id; saveAll(); resetOrderForm();
+  flashOrderId = o.id; saveAll(); resetOrderForm(); updateBadge(); sync();
   setTimeout(() => { flashOrderId = null; }, 1300);
   toast(i >= 0 ? '已更新' : `已加入：${c.name} ${time}，${qty} 顆`);
 }
@@ -291,9 +325,10 @@ function submitOrder() {
  * 2. 有網路時，把這個順序（含回店）丟給 Google 地圖查每一段實際時間（機車再乘係數）。
  * 3. 每一趟各自算最佳出發時間；第二趟以後不能早於「回到店＋補貨時間」。
  */
+let EST_SCALE = 1; // 用 Google 實際時間校正估算速度（重算時才用）
 function estLegMin(a, b, vehicle) {
   const km = haversineKm(a, b) * ROAD_FACTOR;
-  const carMin = km / settings.carSpeed * 60 + 1;
+  const carMin = (km / settings.carSpeed * 60 + 1) * EST_SCALE;
   return { min: vehicle === 'moto' ? carMin * settings.motoFactor : carMin, km };
 }
 
@@ -305,43 +340,52 @@ const spaceOf = (s) => (Number(s.qty) || 0) + (Number(s.soup) || 0) * soupF();
 const fmtF = (f) => String(Math.round(f * 100) / 100);
 const loadText = (qty, soup) => `便當 ${qty} 顆${soup ? `＋湯 ${soup} 份，約佔 ${Math.round(qty + soup * soupF())} 顆空間` : ''}`;
 const tripLoad = (tr) => loadText(tr.qty, tr.soup);
+const zhNum = (n) => ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][n - 1] || String(n);
+const fmtDurShort = (min) => { min = Math.round(min); return min >= 60 ? `${Math.floor(min / 60)}時${min % 60}分` : `${min}分`; };
 const backWhy = (tr) => (tr.reason === 'gap' ? '空檔回店整備' : '回店補貨（裝不下）');
 const capacity = (v) => Math.max(1, Number(v === 'moto' ? settings.motoCap : settings.carCap) || 9999);
 const vehicleName = (v) => (v === 'moto' ? '機車' : '汽車');
 
-// 出門規則：每一趟以「這一趟第一站」的要求時間往前推，至少提早 settings.leadMin（預設 10）分鐘，
-// 而且保證第一站不遲到；時間取整 10 分（10:40、10:50…）
+// ===== 送達時間窗 =====
+// 客人可接受「提早 earlyMax（預設 15）分鐘」到「準時」之間送達，都算準時。
+// 平常盡量提早 leadMin（預設 10）分鐘左右送到；只有在能讓後面的人不遲到時，才用到 15 分鐘的空間。
 const leadMin = () => (settings.leadMin == null ? 10 : Number(settings.leadMin));
-const departFor = (s, legMin) => floor10(Math.min(s.target - leadMin(), s.target - legMin));
+const earlyMax = () => Math.max(leadMin(), settings.earlyMax == null ? 15 : Number(settings.earlyMax));
+let FAST = false; // 粗算模式：給「改派外送員／改開汽車」的建議用，算比較快
 
-// 決定路線結構：依順序送，遇到兩種情況就回店
-//  ① 載量：下一單裝不下 → 回店補貨
-//  ② 空檔：直接去下一站會早到超過 15 分鐘，而且回店整備後還來得及照規則出門 → 回店整備
-function planVisits(seq, shop, vehicle, cap) {
+// 依順序決定路線結構，遇到兩種情況回店：
+//  ① 載量：下一單裝不下 → 一定回店補貨
+//  ② 空檔：離下一單還很久、而且來得及回店 → 「可以」回店整備；要不要回由 gapMask 決定（系統會兩種都算，挑比較好的）
+function planVisits(seq, shop, vehicle, cap, gapMask = -1, info = null) {
   const dwell = Number(settings.dwellMin) || 0, reload = Number(settings.reloadMin) || 0;
   const leg = (a, b) => estLegMin(a, b, vehicle).min;
   const visits = [{ depot: true }];
-  let load = 0, t = 0, prev = shop;
+  let load = 0, t = 0, prev = shop, gapIdx = 0;
   seq.forEach((s, i) => {
     const q = spaceOf(s);
-    if (i === 0) t = departFor(s, leg(shop, s));
+    const departFor = () => floor10(s.target - leg(shop, s) - leadMin());
+    if (i === 0) t = departFor();
     else {
       let reason = '';
+      const ready = t + leg(prev, shop) + reload;
       if (load > 0 && load + q > cap + 1e-9) reason = 'cap';
-      else if (t + leg(prev, s) < s.target - TOLERANCE && t + leg(prev, shop) + reload <= departFor(s, leg(shop, s))) reason = 'gap';
+      else if (t + leg(prev, s) < s.target - earlyMax() && ready <= departFor()) {
+        if ((gapMask >> gapIdx) & 1) reason = 'gap';
+        gapIdx++;
+      }
       if (reason) {
-        const ready = t + leg(prev, shop) + reload;
         visits.push({ depot: true, reload: true, reason });
-        t = Math.max(ceil10(ready), departFor(s, leg(shop, s)));
+        t = Math.max(ceil10(ready), departFor());
         load = 0; prev = shop;
       }
     }
     t += leg(prev, s);
-    if (t < s.target - leadMin()) t = s.target - leadMin(); // 太早到就在附近等
+    if (t < s.target - leadMin()) t = s.target - leadMin();
     t += dwell; load += q; prev = s;
     visits.push(s);
   });
   visits.push({ depot: true });
+  if (info) info.gaps = gapIdx;
   return visits;
 }
 
@@ -352,9 +396,35 @@ function estLegs(visits, shop, vehicle) {
   return out;
 }
 
+// 一趟用某個出發時間、某種「最早可以提早多少」去跑一遍
+function runTrip(visits, tr, legs, dep, w) {
+  const dwell = Number(settings.dwellMin) || 0;
+  let t = dep;
+  const arr = [], wait = [];
+  tr.stops.forEach((vi) => {
+    const s = visits[vi];
+    t += legs[vi - 1];
+    let wt = 0;
+    if (t < s.target - w) { wt = s.target - w - t; t = s.target - w; }
+    arr.push(t); wait.push(wt); t += dwell;
+  });
+  return { dep, w, arr, wait, back: t + legs[tr.end - 1] };
+}
+
+function tripScore(visits, tr, res, hasNext) {
+  let sc = 0;
+  tr.stops.forEach((vi, n) => {
+    const d = res.arr[n] - visits[vi].target;                 // 正數＝晚到
+    if (d > 0) sc += d * 10 + Math.max(0, d - TOLERANCE) * 50; // 晚到最嚴重
+    else sc += Math.max(0, -d - leadMin());                     // 比平常更早到，小扣分
+  });
+  return sc + (hasNext ? res.back * 3 : res.back * 0.01);     // 後面還有一趟時，越早回店越好
+}
+
 // 用固定的路線結構＋每段時間（legs[i] = visits[i] → visits[i+1]）算出時間表
+// 每一趟會試幾個整 10 分的出發時間，以及「提早 10 分／提早 15 分」兩種送法，挑最好的
 function timeline(visits, legs, earliestDepart) {
-  const dwell = Number(settings.dwellMin) || 0, reload = Number(settings.reloadMin) || 0, lead = leadMin();
+  const reload = Number(settings.reloadMin) || 0;
   const trips = [];
   for (let i = 0; i < visits.length - 1; i++) {
     if (!visits[i].depot) continue;
@@ -368,48 +438,71 @@ function timeline(visits, legs, earliestDepart) {
     if (tr.stops.length) trips.push(tr);
   }
   const arrive = {}, diff = {}, waitAt = {};
+  const ws = [...new Set([leadMin(), earlyMax()])];
   let prevBack = null, forced = false;
   trips.forEach((tr, k) => {
-    let dep = departFor(visits[tr.stops[0]], legs[tr.start]);
-    if (k === 0 && earliestDepart != null && dep < earliestDepart) { dep = ceil10(earliestDepart); forced = true; }
-    if (k > 0) {
-      tr.arriveShop = prevBack; tr.ready = prevBack + reload;
-      if (dep < tr.ready) dep = ceil10(tr.ready);
-      tr.wait = dep - tr.ready;                     // 在店裡等的時間
-    }
-    let t = dep;
-    tr.stops.forEach((vi) => {
-      const s = visits[vi];
-      t += legs[vi - 1];
-      if (t < s.target - lead) { waitAt[vi] = s.target - lead - t; t = s.target - lead; }
-      arrive[vi] = t; diff[vi] = t - s.target; t += dwell;
+    const base = visits[tr.stops[0]].target - legs[tr.start];      // 剛好準時到第一站的出發時間
+    let minDep = -Infinity;
+    if (k > 0) { tr.arriveShop = prevBack; tr.ready = prevBack + reload; minDep = tr.ready; }
+    const pick = (lo) => {
+      let cands = [];
+      for (let d = floor10(base - earlyMax()); d <= ceil10(base); d += 10) if (d >= lo) cands.push(d);
+      if (!cands.length) cands = [ceil10(lo)];
+      let best = null, bestSc = Infinity;
+      cands.forEach((d) => ws.forEach((w) => {
+        const res = runTrip(visits, tr, legs, d, w), sc = tripScore(visits, tr, res, k < trips.length - 1);
+        if (sc < bestSc - 1e-9 || (Math.abs(sc - bestSc) < 1e-9 && best && d > best.dep)) { best = res; bestSc = sc; }
+      }));
+      return best;
+    };
+    let res = pick(minDep);
+    if (k === 0 && earliestDepart != null && res.dep < earliestDepart) { res = pick(earliestDepart); forced = true; }
+    tr.depart = res.dep; tr.back = res.back; tr.wait = k > 0 ? res.dep - tr.ready : 0; prevBack = res.back;
+    tr.stops.forEach((vi, n) => {
+      arrive[vi] = res.arr[n]; diff[vi] = res.arr[n] - visits[vi].target;
+      if (res.wait[n] > 0) waitAt[vi] = res.wait[n];
     });
-    tr.depart = dep; tr.back = t + legs[tr.end - 1]; prevBack = tr.back;
   });
   const diffs = Object.values(diff);
   const last = trips[trips.length - 1];
   return {
     trips, arrive, diff, waitAt, forced,
     depart: trips[0].depart, back: last.back, lastArrive: arrive[last.stops[last.stops.length - 1]],
-    maxAbs: Math.max(...diffs.map(Math.abs)), maxLate: Math.max(...diffs)
+    maxAbs: Math.max(...diffs.map(Math.abs)), maxLate: Math.max(0, ...diffs)
   };
 }
 
-function orderCost(seq, shop, vehicle, cap) {
-  const visits = planVisits(seq, shop, vehicle, cap);
-  const legs = estLegs(visits, shop, vehicle).map((l) => l.min);
-  const tl = timeline(visits, legs, null);
-  let cost = 0;
-  Object.values(tl.diff).forEach((x) => { cost += (x > 0 ? x * 3 : -x) + Math.max(0, Math.abs(x) - TOLERANCE) * 20; }); // 遲到比早到嚴重
-  Object.values(tl.waitAt).forEach((w) => { cost += w * 0.1; });
-  return cost + legs.reduce((s, v) => s + v, 0) * 0.3;
+// 評估一種送餐順序：「空檔回不回店」的各種組合都算，回傳最好的
+function evalSeq(seq, shop, vehicle, cap) {
+  const info = {};
+  planVisits(seq, shop, vehicle, cap, -1, info);
+  const m = Math.min(info.gaps || 0, FAST ? 1 : 4);
+  const masks = [-1];
+  for (let x = 0; x < (1 << m); x++) masks.push(x);
+  let best = null;
+  masks.forEach((mask) => {
+    const visits = planVisits(seq, shop, vehicle, cap, mask);
+    const legs = estLegs(visits, shop, vehicle).map((l) => l.min);
+    const tl = timeline(visits, legs, null);
+    let cost = 0;
+    Object.values(tl.diff).forEach((d) => {
+      if (d > 0) cost += d * 10 + Math.max(0, d - TOLERANCE) * 50;
+      else cost += Math.max(0, -d - leadMin());
+    });
+    for (let i = 1; i < seq.length; i++) cost += Math.max(0, seq[i - 1].target - seq[i].target) * 0.5; // 時間早的優先
+    cost += legs.reduce((s, v) => s + v, 0) * 0.3;
+    if (!best || cost < best.cost) best = { cost, visits, tl };
+  });
+  return best;
 }
+
+const orderCost = (seq, shop, vehicle, cap) => evalSeq(seq, shop, vehicle, cap).cost;
 
 function bestOrder(stops, shop, vehicle, cap) {
   let best = [...stops].sort((a, b) => a.target - b.target || haversineKm(shop, a) - haversineKm(shop, b));
   if (best.length < 2) return best;
   let bestCost = orderCost(best, shop, vehicle, cap);
-  for (let iter = 0; iter < 40; iter++) {
+  for (let iter = 0; iter < (FAST ? 8 : 30); iter++) {
     let improved = false;
     const n = best.length;
     for (let i = 0; i < n; i++) {            // 把第 i 站搬到別的位置
@@ -432,19 +525,28 @@ function bestOrder(stops, shop, vehicle, cap) {
   return best;
 }
 
-// 誤差太大時：試試看兩位外送員同時分頭送
-function splitAdvice(stops, shop, vehicle, cap) {
-  const sorted = [...stops].sort((a, b) => a.target - b.target);
-  let best = null;
-  for (let k = 1; k < sorted.length; k++) {
-    const res = [sorted.slice(0, k), sorted.slice(k)].map((g) => {
-      const seq = bestOrder(g, shop, vehicle, cap), v = planVisits(seq, shop, vehicle, cap);
-      return { names: seq.map((s) => s.name), tl: timeline(v, estLegs(v, shop, vehicle).map((l) => l.min), null) };
-    });
-    const worst = Math.max(res[0].tl.maxAbs, res[1].tl.maxAbs);
-    if (!best || worst < best.worst) best = { A: res[0], B: res[1], worst };
-  }
-  return best;
+// 有人會晚超過 15 分時：試算「改開汽車」和「分一部分給另一位外送員」（粗估）
+function altAdvice(stops, shop, vehicle) {
+  FAST = true;
+  try {
+    const out = {};
+    if (vehicle === 'moto') {
+      const seq = bestOrder(stops, shop, 'car', capacity('car'));
+      out.carLate = Math.round(evalSeq(seq, shop, 'car', capacity('car')).tl.maxLate);
+    }
+    const cap = capacity(vehicle), sorted = [...stops].sort((a, b) => a.target - b.target);
+    let best = null;
+    for (let k = 1; k < sorted.length; k++) {
+      const res = [sorted.slice(0, k), sorted.slice(k)].map((g) => {
+        const seq = bestOrder(g, shop, vehicle, cap), e = evalSeq(seq, shop, vehicle, cap);
+        return { names: seq.map((s) => s.name), tl: e.tl };
+      });
+      const worst = Math.max(res[0].tl.maxLate, res[1].tl.maxLate);
+      if (!best || worst < best.worst) best = { A: res[0].names, B: res[1].names, aDepart: res[0].tl.depart, bDepart: res[1].tl.depart, worst: Math.round(worst) };
+    }
+    out.split = best;
+    return out;
+  } finally { FAST = false; }
 }
 
 function computeRoute(driver, list, canOnlineP) {
@@ -455,16 +557,36 @@ function computeRoute(driver, list, canOnlineP) {
     const stops = list.filter((o) => o.lat != null).map((o) => Object.assign({}, o, { target: toMin(o.time), qty: Number(o.qty) || 0, soup: Number(o.soup) || 0 }));
     if (!stops.length) return { driver, error: '這位外送員的訂單地址都還沒定位。請連上網路並在「設定」完成連線。', skipped };
 
-    const ordered = bestOrder(stops, shop, vehicle, cap);
-    const visits = planVisits(ordered, shop, vehicle, cap);
-    let legs = null, legKm = null, mode = 'offline', note = '';
+    let ordered = bestOrder(stops, shop, vehicle, cap);
+    let visits = evalSeq(ordered, shop, vehicle, cap).visits;
+    let legs = null, legKm = null, mode = 'offline', note = '', motoSource = '';
+    const fetchLegs = async (vs) => {
+      const pts = vs.map((v) => (v.depot ? shop : v)).map((p) => ({ lat: p.lat, lng: p.lng }));
+      const r = await api('route', { points: pts, mode: vehicle }, 45000);
+      const src = vehicle === 'moto' ? (r.source || 'driving') : '';
+      // 有 Google 機車路線就直接用；沒有才用「汽車時間 × 係數」
+      const f = vehicle === 'moto' && src !== 'two_wheeler' ? Number(settings.motoFactor) || 1 : 1;
+      return { legs: r.legs.map((l) => l.sec / 60 * f), legKm: r.legs.map((l) => l.m / 1000), src, warn: r.warn || '' };
+    };
     if (canOnlineP) {
       try {
-        const pts = visits.map((v) => (v.depot ? shop : v)).map((p) => ({ lat: p.lat, lng: p.lng }));
-        const r = await api('route', { points: pts }, 45000);
-        const f = vehicle === 'moto' ? Number(settings.motoFactor) || 1 : 1;
-        legs = r.legs.map((l) => l.sec / 60 * f);
-        legKm = r.legs.map((l) => l.m / 1000);
+        let g = await fetchLegs(visits);
+        // 校正：Google 實際時間比估算慢很多、而且有人晚超過 15 分時，用實際速度重排一次，再查一次 Google
+        if (timeline(visits, g.legs, null).maxLate > TOLERANCE) {
+          const est = estLegs(visits, shop, vehicle).reduce((s2, l) => s2 + l.min, 0);
+          const real = g.legs.reduce((s2, v) => s2 + v, 0);
+          if (est > 0 && Math.abs(real / est - 1) > 0.1) {
+            EST_SCALE = real / est;
+            try {
+              const o2 = bestOrder(stops, shop, vehicle, cap), v2 = evalSeq(o2, shop, vehicle, cap).visits;
+              if (v2.map((v) => v.id || '|').join() !== visits.map((v) => v.id || '|').join()) {
+                const g2 = await fetchLegs(v2);
+                if (timeline(v2, g2.legs, null).maxLate < timeline(visits, g.legs, null).maxLate) { ordered = o2; visits = v2; g = g2; }
+              }
+            } finally { EST_SCALE = 1; }
+          }
+        }
+        legs = g.legs; legKm = g.legKm; motoSource = g.src; if (g.warn) note = g.warn;
         mode = 'online';
       } catch (e) { note = '（連線查路線失敗：' + e.message + '）'; }
     } else if (!apiReady()) note = '（還沒連線到 Google 試算表）';
@@ -479,13 +601,14 @@ function computeRoute(driver, list, canOnlineP) {
     const tl = timeline(visits, legs, null);
     const tlNow = earliest != null && tl.depart < earliest ? timeline(visits, legs, earliest) : null;
 
-    let split = null;
-    if (tl.maxAbs > TOLERANCE && ordered.length >= 2) {
-      const s = splitAdvice(ordered, shop, vehicle, cap);
-      if (s && s.worst < tl.maxAbs - 3) split = { A: s.A.names, B: s.B.names, aDepart: s.A.tl.depart, bDepart: s.B.tl.depart, worst: s.worst };
+    let split = null, carLate = null;
+    if (tl.maxLate > TOLERANCE && ordered.length >= 2) {
+      const alt = altAdvice(ordered, shop, vehicle);
+      if (alt.split && alt.split.worst < tl.maxLate - 3) split = alt.split;
+      if (alt.carLate != null) carLate = alt.carLate;
     }
     return {
-      driver, at: Date.now(), date: currentDate, vehicle, cap, mode, note, shop, legs, legKm, tl, tlNow, earliest, split,
+      driver, at: Date.now(), date: currentDate, vehicle, cap, mode, note, motoSource, shop, legs, legKm, tl, tlNow, earliest, split, carLate,
       visits: visits.map((v) => (v.depot ? { depot: true, reload: !!v.reload, reason: v.reason || '' }
         : { id: v.id, name: v.name, address: v.address, lat: v.lat, lng: v.lng, time: v.time, target: v.target, qty: v.qty,
             soup: Number(v.soup) || 0, contact: v.contact || '', phone: v.phone || '', receipt: !!v.receipt, note: v.note, custNote: v.custNote })),
@@ -529,9 +652,11 @@ function renderRouteView() {
   document.querySelectorAll('[data-rdriver]').forEach((b) => b.classList.toggle('on', Number(b.dataset.rdriver) === routeDriver));
   renderVehicle();
   if (!lr) return renderRoute(null);
+  const changed = orders().some((o) => (o.updatedAt || 0) > (lr.at || 0)) || ordersAll().some((o) => o.deleted && (o.updatedAt || 0) > (lr.at || 0));
   const r = lr.drivers[routeDriver];
   if (!r) { $('routeOut').innerHTML = `<div class="empty">外送員 ${routeDriver} 這一天沒有訂單。</div>`; return; }
   renderRoute(r);
+  if (changed) $('routeOut').insertAdjacentHTML('afterbegin', '<div class="banner offline">🔄 訂單有更新（可能是其他裝置新增或修改），請重新按「計算最佳路線」。</div>');
 }
 
 /* ---------- Google 地圖連結 ---------- */
@@ -554,7 +679,7 @@ function routeUrls(r, numOf) {
       const wps = seg.slice(0, -1).map(ll).join('|');
       let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ll(origin))}&destination=${encodeURIComponent(ll(dest))}&travelmode=${travelmode(r.vehicle)}`;
       if (wps) url += `&waypoints=${encodeURIComponent(wps)}`;
-      out.push({ url, trip: k + 1, from: numOf[tr.stops[i]], to: numOf[tr.stops[i + seg.length - 1]] });
+      out.push({ url, trip: k + 1, names: seg.map((x) => x.name), part: stops.length > perSeg ? Math.floor(i / perSeg) + 1 : 0, from: numOf[tr.stops[i]], to: numOf[tr.stops[i + seg.length - 1]] });
     }
   });
   return out;
@@ -569,7 +694,7 @@ function renderRoute(r) {
   const tl = r.tl, V = r.visits, trips = tl.trips;
   const numOf = {}; let n = 0;
   V.forEach((v, i) => { if (!v.depot) numOf[i] = ++n; });
-  const isBad = (vi) => Math.abs(tl.diff[vi]) > TOLERANCE;
+  const isBad = (vi) => tl.diff[vi] > TOLERANCE;   // 晚到超過 15 分（提早 15 分內都算準時）
   const totalKm = r.legKm.reduce((s, v) => s + v, 0);
   const totalQty = V.reduce((s, v) => s + (v.depot ? 0 : Number(v.qty) || 0), 0);
   const totalSoup = V.reduce((s, v) => s + (v.depot ? 0 : Number(v.soup) || 0), 0);
@@ -579,18 +704,20 @@ function renderRoute(r) {
   const vText = r.vehicle === 'moto' ? '🛵 機車' : '🚗 汽車';
   const calcAt = new Date(r.at);
 
-  let html = r.mode === 'online'
-    ? `<div class="banner online">✅ 外送員 ${r.driver}・Google 地圖實際路況時間（${vText}${r.vehicle === 'moto' ? `，汽車時間 × ${settings.motoFactor}` : ''}）</div>`
+  let html = r.mode === 'online' ? ''
     : `<div class="banner offline">⚠️ 外送員 ${r.driver}・離線粗估，誤差較大<br><span style="font-weight:400">用直線距離 × 平均車速估算 ${esc(r.note)}</span></div>`;
 
   // 1. 摘要：出發 → 總里程、總時間 → 送完最後一站、回到店裡
   html += `<div class="summary">
     <div class="box depart"><div class="k">外送員 ${r.driver} 建議從店裡出發</div><div class="v">${fmt(tl.depart)}</div>
-      <div class="k">出發前 ${settings.prepMin} 分鐘開始準備（${fmt(tl.depart - settings.prepMin)}）・第 1 趟載 ${tripLoad(trips[0])}</div></div>
-    <div class="box"><div class="k">總里程</div><div class="v">${totalKm.toFixed(1)} km</div></div>
-    <div class="box"><div class="k">總時間（含回店）</div><div class="v">${fmtDur(tl.back - tl.depart)}</div></div>
-    <div class="box"><div class="k">送完最後一站</div><div class="v">${fmt(tl.lastArrive)}</div></div>
-    <div class="box"><div class="k">回到店裡</div><div class="v">${fmt(tl.back)}</div></div>
+      <div class="k">出發前 ${settings.prepMin} 分鐘開始準備（${fmt(tl.depart - settings.prepMin)}）・第一趟載 ${tripLoad(trips[0])}</div></div>
+    <div class="row4">
+      <div class="box"><div class="k">總里程</div><div class="v">${totalKm.toFixed(1)}<small> km</small></div></div>
+      <div class="box"><div class="k">總時間</div><div class="v">${fmtDurShort(tl.back - tl.depart)}</div></div>
+      <div class="box"><div class="k">送完最後一站</div><div class="v">${fmt(tl.lastArrive)}</div></div>
+      <div class="box"><div class="k">回到店裡</div><div class="v">${fmt(tl.back)}</div></div>
+    </div>
+    ${r.vehicle === 'moto' && r.mode === 'online' ? `<p class="hint wide-hint">${r.motoSource === 'two_wheeler' ? '🛵 機車時間：Google 機車路線' : `🛵 機車時間：汽車時間 × ${settings.motoFactor} 估算（${r.note ? esc(r.note) : '尚未設定 Google 機車路線'}）`}</p>` : ''}
     <div class="box wide"><div class="k">便當總數／趟數（${vehicleName(r.vehicle)}一趟最多 ${r.cap} 顆，湯 1 份算 ${fmtF(soupF())} 顆）</div>
       <div class="v">${totalQty} 顆${totalSoup ? `＋湯 ${totalSoup} 份<span style="font-size:1rem;font-weight:600">（約佔 ${Math.round(totalQty + totalSoup * soupF())} 顆空間）</span>` : ''}・${trips.length} 趟${trips.length > 1 ? `<span style="font-size:1rem;font-weight:600">（中途回店 ${trips.length - 1} 次）</span>` : ''}</div></div>
     ${receipts ? `<div class="box wide"><div class="k">要準備收據</div><div class="v">🧾 ${receipts} 張</div></div>` : ''}
@@ -599,16 +726,17 @@ function renderRoute(r) {
   // 2. 順序簡表
   html += `<h3 class="sec">送餐順序</h3><table class="seq"><thead><tr><th></th><th>客戶</th><th class="r">便當/湯</th><th class="r">預計</th><th class="r">要求</th><th class="r">差距</th></tr></thead><tbody>`;
   trips.forEach((tr, k) => {
-    const head = k === 0
-      ? `🏠 ${fmt(tr.depart)} 從店裡出發（第 1 趟，載 ${tripLoad(tr)}）`
-      : `🏠 ${fmt(tr.arriveShop)} ${backWhy(tr)} → ${fmt(tr.depart)} 再出發（第 ${k + 1} 趟，載 ${tripLoad(tr)}${tr.wait > 0 ? `，在店等 ${Math.round(tr.wait)} 分` : ''}）`;
-    html += `<tr class="depot"><td colspan="6">${head}</td></tr>`;
+    const head = (k === 0 ? '' : `<div class="back">🏠 ${fmt(tr.arriveShop)} ${backWhy(tr)}</div>`)
+      + `<div class="go"><span class="tk">第${zhNum(k + 1)}趟</span><span class="gt">${k === 0 ? '出發' : '再出發'} ${fmt(tr.depart)}</span></div>`
+      + `<div class="ld">載 ${tripLoad(tr)}</div>`;
+    html += `<tr class="trip-head"><td colspan="6">${head}</td></tr>`;
     tr.stops.forEach((vi) => {
-      const s = V[vi], bad = isBad(vi);
-      html += `<tr class="${bad ? 'bad' : ''}"><td class="num"><span class="dot">${numOf[vi]}</span></td>
-        <td class="strong">${esc(s.name)}${s.receipt ? ' 🧾' : ''}</td><td class="r">${esc(s.qty || '')}${s.soup ? `/${esc(s.soup)}` : ''}</td>
+      const s = V[vi], bad = isBad(vi), late = Math.round(tl.diff[vi]) > 0;
+      html += `<tr class="${bad ? 'bad' : ''}${late ? ' late' : ''}"><td class="num"><span class="dot">${numOf[vi]}</span></td>
+        <td class="strong">${esc(s.name)}${s.receipt ? ' 🧾' : ''}${s.phone ? `<br><a class="tel-s" href="tel:${esc(s.phone.replace(/[^0-9+#]/g, ''))}">📞 ${esc(s.contact || '')} ${esc(s.phone)}</a>` : ''}</td>
+        <td class="r">${esc(s.qty || '')}${s.soup ? `/${esc(s.soup)}` : ''}</td>
         <td class="r strong">${fmt(tl.arrive[vi])}</td><td class="r">${esc(s.time)}</td>
-        <td class="r ${bad ? 'diff-bad' : 'diff-ok'}">${fmtDiff(tl.diff[vi])}</td></tr>`;
+        <td class="r ${late ? 'diff-late' : 'diff-ok'}">${fmtDiff(tl.diff[vi])}</td></tr>`;
     });
   });
   html += `<tr class="depot"><td colspan="6">🏠 ${fmt(tl.back)} 回到店裡</td></tr></tbody></table>`;
@@ -623,46 +751,43 @@ function renderRoute(r) {
   }
   if (anyBad) {
     const badNames = Object.keys(tl.diff).filter(isBad).map((vi) => `${V[vi].name}（${fmtDiff(tl.diff[vi])}）`);
-    tips.push(`這幾站誤差超過 ${TOLERANCE} 分鐘：${badNames.map(esc).join('、')}。${trips.length > 1 ? '可能是回店補貨後來不及，或同一趟客人要求的時間差太多。' : '原因通常是同一趟裡客人要求的時間差太多。'}`);
-    if (r.split) tips.push(`可以把部分訂單改派給外送員 ${other}（在「訂單」頁按「改」換外送員）：<br>外送員 ${r.driver}：${fmt(r.split.aDepart)} 出發，${r.split.A.map(esc).join('、')}<br>外送員 ${other}：${fmt(r.split.bDepart)} 出發，${r.split.B.map(esc).join('、')}<br>這樣最大誤差約 ${Math.round(r.split.worst)} 分鐘（粗估${lastRoute && lastRoute.drivers && lastRoute.drivers[other] ? `，還沒算進外送員 ${other} 原本的訂單` : ''}）。`);
-    if (r.vehicle === 'moto' && trips.length > 1 && totalQty + totalSoup * soupF() <= settings.carCap) tips.push(`外送員 ${r.driver} 共 ${loadText(totalQty, totalSoup)}，改開汽車可以一趟載完，不用回店補貨。點上方「🚗 汽車」比較看看。`);
-    const worstVi = Object.keys(tl.diff).reduce((a, b) => (Math.abs(tl.diff[b]) > Math.abs(tl.diff[a]) ? b : a));
+    tips.push(`這幾站會晚到超過 ${TOLERANCE} 分鐘：${badNames.map(esc).join('、')}。`);
+    if (r.vehicle === 'moto' && r.carLate != null) tips.push(r.carLate <= TOLERANCE
+      ? `👉 改開汽車（一趟可載 ${settings.carCap} 顆）：估計${r.carLate > 0 ? `最晚只晚 ${r.carLate} 分` : '每一站都能準時'}。點上方「🚗 汽車」就會重算。`
+      : `改開汽車也會晚約 ${r.carLate} 分，建議同時分一部分給外送員 ${other}。`);
+    if (r.split) tips.push(`👉 把部分訂單改派給外送員 ${other}（在「訂單」頁按「改」換外送員）：<br>外送員 ${r.driver}：${fmt(r.split.aDepart)} 出發，${r.split.A.map(esc).join(' → ')}<br>外送員 ${other}：${fmt(r.split.bDepart)} 出發，${r.split.B.map(esc).join(' → ')}<br>${r.split.worst > 0 ? `這樣最晚約晚 ${r.split.worst} 分` : '這樣每一站都能準時'}（粗估${lastRoute && lastRoute.drivers && lastRoute.drivers[other] ? `，還沒算進外送員 ${other} 原本的訂單` : ''}）。`);
+    const worstVi = Object.keys(tl.diff).reduce((a, b) => (tl.diff[b] > tl.diff[a] ? b : a));
     tips.push(`或者和「${esc(V[worstVi].name)}」商量，把送達時間改成 ${fmt(tl.arrive[worstVi])} 左右。`);
   }
   if (r.skipped && r.skipped.length) tips.push(`這幾筆地址還沒定位，沒有排進路線：${r.skipped.map(esc).join('、')}。請連網後再算一次，或到「客戶」頁修正地址。`);
+  // 排序說明：時間比較早的單被排到後面一趟時，說明原因
+  const why = [];
+  trips.forEach((tr, k) => {
+    if (k === 0) return;
+    const prevMax = Math.max(...trips.slice(0, k).flatMap((t) => t.stops.map((vi) => V[vi].target)));
+    tr.stops.forEach((vi) => {
+      const s = V[vi];
+      if (s.target >= prevMax) return;
+      const prevTr = trips[k - 1];
+      if (tr.reason === 'cap') why.push(`「${esc(s.name)}」（${esc(s.time)}）約佔 ${Math.round(spaceOf(s))} 顆空間，和第${zhNum(k)}趟（已載約 ${Math.round(prevTr.load)} 顆）一起會超過${vehicleName(r.vehicle)}一趟 ${r.cap} 顆，所以排到第${zhNum(k + 1)}趟。`);
+      else why.push(`「${esc(s.name)}」（${esc(s.time)}）排到第${zhNum(k + 1)}趟，這樣整體的遲到時間最少。`);
+    });
+  });
+  if (why.length) html += `<div class="info"><b>📋 排序說明</b><ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul></div>`;
   if (tips.length) html += `<div class="advice"><h3>⚠️ 需要注意</h3><ul>${tips.map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
-  else html += `<div class="good">👍 每一站都在 ${TOLERANCE} 分鐘誤差內</div>`;
+  else {
+    const lateN = Object.values(tl.diff).filter((d) => Math.round(d) > 0).length;
+    html += lateN
+      ? `<div class="good">✅ 沒有人晚超過 ${TOLERANCE} 分鐘（有 ${lateN} 站會稍微晚到，已用紅字標示）</div>`
+      : `<div class="good">👍 每一站都準時（提早 ${earlyMax()} 分鐘內送到都算準時）</div>`;
+  }
 
   // 4. 整條路線丟進 Google 地圖
   const segs = routeUrls(r, numOf);
-  html += segs.map((s) => `<a class="btn big navbtn" href="${esc(s.url)}" target="_blank" rel="noopener">🗺️ ${trips.length > 1 ? `第 ${s.trip} 趟 ` : '整條路線 '}開啟 Google 地圖（第 ${s.from}${s.to !== s.from ? `–${s.to}` : ''} 站）</a>`).join('');
-  if (segs.length > trips.length) html += `<p class="hint">Google 地圖在手機上一次最多只能帶 4 站，所以分段，送完一段再按下一段。</p>`;
+  html += `<h3 class="sec">點擊確認 Google 路線</h3>`;
+  html += segs.map((s) => `<a class="btn big navbtn maptrip" href="${esc(s.url)}" target="_blank" rel="noopener">🗺️ 第${zhNum(s.trip)}趟${s.part ? `（第 ${s.part} 段）` : ''}：${s.names.map(esc).join(' → ')}（共 ${s.names.length} 站）</a>`).join('');
+  if (segs.some((s) => s.part)) html += `<p class="hint">Google 地圖在手機上一次最多只能帶 4 站，站數多的那一趟會分段，送完一段再按下一段。</p>`;
 
-  // 5. 每一站細項
-  html += `<h3 class="sec">每一站細項</h3>`;
-  V.forEach((v, i) => {
-    if (i > 0) html += `<div class="leg">↓ ${Math.round(r.legs[i - 1])} 分・${r.legKm[i - 1].toFixed(1)} km${i > 1 && !V[i - 1].depot ? `（前一站停留 ${settings.dwellMin} 分另計）` : ''}${tl.waitAt && tl.waitAt[i] ? `<br>⏳ 會早到，可在附近等 ${Math.round(tl.waitAt[i])} 分再送` : ''}</div>`;
-    if (v.depot) {
-      const tr = trips.find((t) => t.start === i);
-      if (i === 0) html += `<div class="shopline">🏠 ${esc(r.shop.name)}　${fmt(tl.depart)} 出發・載 ${tripLoad(trips[0])}</div>`;
-      else if (tr) html += `<div class="shopline">🏠 ${fmt(tr.arriveShop)} ${backWhy(tr)}　${fmt(tr.depart)} 再出發・載 ${tripLoad(tr)}${tr.wait > 0 ? `（在店等 ${Math.round(tr.wait)} 分）` : ''}</div>`;
-      else html += `<div class="shopline">🏠 約 ${fmt(tl.back)} 回到店裡</div>`;
-      return;
-    }
-    const bad = isBad(i);
-    html += `<div class="stop ${bad ? 'bad' : ''}">
-      <div class="head"><div class="no">${numOf[i]}</div><div><div class="nm">${esc(v.name)}</div><div class="ad">${esc(v.address)}</div></div></div>
-      <div class="times">
-        <div><div class="k">預計到達</div><div class="v">${fmt(tl.arrive[i])}</div></div>
-        <div><div class="k">客人要求</div><div class="v">${esc(v.time)}</div></div>
-        <div><div class="k">差距</div><div class="v ${bad ? 'diff-bad' : 'diff-ok'}">${fmtDiff(tl.diff[i])}</div></div>
-      </div>
-      ${v.qty ? `<div class="note">🍱 ${esc(v.qty)} 顆${v.soup ? `　🍲 湯 ${esc(v.soup)} 份` : ''}${v.receipt ? '　🧾 <b>要收據</b>' : ''}</div>` : (v.note ? `<div class="note">🍱 ${esc(v.note)}</div>` : '')}
-      ${v.contact || v.phone ? `<div class="contact">👤 ${esc(v.contact || '聯絡人')}${v.phone ? ` <a class="call" href="tel:${esc(v.phone.replace(/[^0-9+#]/g, ''))}">📞 ${esc(v.phone)}</a>` : ''}</div>` : ''}
-      ${v.custNote ? `<div class="note">📌 ${esc(v.custNote)}</div>` : ''}
-      <a class="btn big navbtn" href="${esc(navUrl(v, r.vehicle))}" target="_blank" rel="noopener">🧭 開啟 Google 地圖導航</a>
-    </div>`;
-  });
   html += `<p class="hint center">計算時間：${r.date} ${pad(calcAt.getHours())}:${pad(calcAt.getMinutes())}　訂單有變動請重新計算</p>`;
   out.innerHTML = html;
 }
@@ -670,7 +795,7 @@ function renderRoute(r) {
 /* ================= 設定 ================= */
 function fillSettings() {
   $('sShopName').value = settings.shopName; $('sShopAddr').value = settings.shopAddress;
-  $('sDwell').value = settings.dwellMin; $('sPrep').value = settings.prepMin; $('sLead').value = leadMin();
+  $('sDwell').value = settings.dwellMin; $('sPrep').value = settings.prepMin; $('sLead').value = leadMin(); $('sEarly').value = earlyMax();
   $('sMoto').value = settings.motoFactor; $('sSpeed').value = settings.carSpeed;
   $('sApi').value = settings.apiUrl; $('sToken').value = settings.token;
   $('sMotoCap').value = settings.motoCap; $('sCarCap').value = settings.carCap; $('sReload').value = settings.reloadMin; $('sSoupF').value = fmtF(settings.soupFactor);
@@ -683,7 +808,7 @@ async function saveSettings() {
   const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
   settings.shopName = $('sShopName').value.trim() || DEFAULT_SETTINGS.shopName;
   settings.shopAddress = $('sShopAddr').value.trim() || DEFAULT_SETTINGS.shopAddress;
-  settings.dwellMin = num('sDwell', 3); settings.prepMin = num('sPrep', 10); settings.leadMin = Math.max(0, num('sLead', 10));
+  settings.dwellMin = num('sDwell', 3); settings.prepMin = num('sPrep', 10); settings.leadMin = Math.max(0, num('sLead', 10)); settings.earlyMax = Math.max(settings.leadMin, num('sEarly', 15));
   settings.motoFactor = num('sMoto', 0.85); settings.carSpeed = num('sSpeed', 35);
   settings.motoCap = Math.max(1, num('sMotoCap', 50)); settings.carCap = Math.max(1, num('sCarCap', 150)); settings.reloadMin = num('sReload', 5);
   { const f = num('sSoupF', 2 / 3); settings.soupFactor = Math.abs(f - 0.67) < 0.006 ? 2 / 3 : Math.max(0, f); }
@@ -769,7 +894,7 @@ function bind() {
     if (del) {
       const o = orders().find((x) => x.id === del.dataset.odel);
       if (o && confirm(`刪除「${orderView(o).name} ${o.time}」這筆訂單？`)) {
-        ordersByDate[currentDate] = orders().filter((x) => x.id !== o.id); saveAll(); renderOrders();
+        o.deleted = true; markOrderChanged(o); saveAll(); renderOrders(); updateBadge(); sync();
       }
     } else if (ed) {
       const o = orderView(orders().find((x) => x.id === ed.dataset.oedit));
@@ -819,11 +944,16 @@ function bind() {
 }
 
 /* ================= 啟動 ================= */
-pruneOldOrders(); saveAll();
+pruneOldOrders();
+if (!store.get('ordersMigrated', false)) {   // v1.8 前存在這台的訂單，第一次同步時上傳到試算表
+  Object.keys(ordersByDate).forEach((d) => ordersByDate[d].forEach((o) => { o.date = d; o.updatedAt = o.updatedAt || Date.now(); orderOutbox.push(o.id); }));
+  store.set('ordersMigrated', true);
+}
+saveAll();
 bind(); renderAll();
 renderRouteView();
 sync();
-setInterval(() => sync(), 5 * 60 * 1000);
+setInterval(() => { if (!document.hidden) sync(); }, 60 * 1000); // 每分鐘抓一次其他裝置的新訂單
 
 /* 自動更新：每次打開或切回 App 都檢查新版，有新版就自動換上 */
 if ('serviceWorker' in navigator) {

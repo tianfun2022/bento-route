@@ -238,3 +238,26 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 #oDriverSeg .drv-btn { min-width: 0; padding: 0 4px; font-size: .9rem; }
 .two.tight .lbl { white-space: nowrap; overflow: hidden; text-overflow: clip; }
 @media (max-width: 400px) { .two.tight .lbl { font-size: .8rem; } #oTime { font-size: 1rem; } }
+
+/* v1.7 路線頁 */
+.summary .row4 { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.summary .row4 .box { padding: 10px 6px; text-align: center; }
+.summary .row4 .k { font-size: .75rem; white-space: nowrap; }
+.summary .row4 .v { font-size: 1.2rem; white-space: nowrap; }
+.summary .row4 .v small { font-size: .75rem; font-weight: 600; }
+.seq tr.trip-head td { background: var(--brand); color: #fff; padding: 10px 10px 8px; }
+.seq tr.trip-head .back { font-size: .85rem; opacity: .85; margin-bottom: 2px; }
+.seq tr.trip-head .go { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.seq tr.trip-head .tk { font-size: 1.05rem; font-weight: 800; background: #fff; color: var(--brand-d); border-radius: 8px; padding: 1px 8px; }
+.seq tr.trip-head .gt { font-size: 1.6rem; font-weight: 900; letter-spacing: .5px; }
+.seq tr.trip-head .ld { font-size: .8rem; opacity: .85; }
+.seq tr.late td.strong, .seq tr.late .diff-late { color: var(--bad); }
+.seq .diff-late { color: var(--bad); font-weight: 800; }
+.seq .tel-s { font-size: .8rem; font-weight: 600; color: var(--add); text-decoration: none; white-space: nowrap; }
+.btn.maptrip { text-align: left; font-size: 1.05rem; line-height: 1.4; padding: 14px 16px; }
+.seq { table-layout: auto; max-width: 100%; }
+.seq .tel-s { color: var(--nav); white-space: normal; word-break: break-all; font-size: .78rem; }
+.seq td.strong:nth-child(2) { min-width: 0; }
+@media (max-width: 420px) { .seq { font-size: .88rem; } .seq td, .seq th { padding-left: 4px; padding-right: 4px; } .seq tr.trip-head .gt { font-size: 1.45rem; } }
+
+.summary .wide-hint { grid-column: 1 / -1; margin: 0 2px; }

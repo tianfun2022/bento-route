@@ -1,6 +1,6 @@
 /* 離線用：把畫面需要的檔案存在手機裡，沒網路也能打開。
  * 有網路時每次都向 GitHub 確認最新版（no-cache），所以更新會馬上生效。 */
-const CACHE = 'bento-route-v7';
+const CACHE = 'bento-route-v10';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo.png'];
 
