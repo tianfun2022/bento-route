@@ -261,3 +261,7 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 @media (max-width: 420px) { .seq { font-size: .88rem; } .seq td, .seq th { padding-left: 4px; padding-right: 4px; } .seq tr.trip-head .gt { font-size: 1.45rem; } }
 
 .summary .wide-hint { grid-column: 1 / -1; margin: 0 2px; }
+
+/* v1.10：客戶名稱大一點 */
+.seq td.strong:nth-child(2) { font-size: 1.12rem; line-height: 1.3; }
+@media (max-width: 420px) { .seq td.strong:nth-child(2) { font-size: 1.02rem; } }

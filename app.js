@@ -1,7 +1,7 @@
 /* 添飯外送路線 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.9（2026-12）';
+const VERSION = 'v1.10（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -674,10 +674,10 @@ function routeUrls(r, numOf) {
     const stops = tr.stops.map((vi) => r.visits[vi]);
     for (let i = 0; i < stops.length; i += perSeg) {
       const seg = stops.slice(i, i + perSeg);
-      const origin = i === 0 ? r.shop : stops[i - 1];
       const dest = seg[seg.length - 1];
       const wps = seg.slice(0, -1).map(ll).join('|');
-      let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ll(origin))}&destination=${encodeURIComponent(ll(dest))}&travelmode=${travelmode(r.vehicle)}`;
+      // 不指定起點：Google 地圖會從手機目前的位置開始導航（排路線時才用店的地址計算）
+      let url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ll(dest))}&travelmode=${travelmode(r.vehicle)}`;
       if (wps) url += `&waypoints=${encodeURIComponent(wps)}`;
       out.push({ url, trip: k + 1, names: seg.map((x) => x.name), part: stops.length > perSeg ? Math.floor(i / perSeg) + 1 : 0, from: numOf[tr.stops[i]], to: numOf[tr.stops[i + seg.length - 1]] });
     }
@@ -724,7 +724,7 @@ function renderRoute(r) {
   </div>`;
 
   // 2. 順序簡表
-  html += `<h3 class="sec">送餐順序</h3><table class="seq"><thead><tr><th></th><th>客戶</th><th class="r">便當/湯</th><th class="r">預計</th><th class="r">要求</th><th class="r">差距</th></tr></thead><tbody>`;
+  html += `<h3 class="sec">送餐順序</h3><table class="seq"><thead><tr><th></th><th>客戶</th><th class="r">便當/湯</th><th class="r">要求</th><th class="r">預計</th><th class="r">差距</th></tr></thead><tbody>`;
   trips.forEach((tr, k) => {
     const head = (k === 0 ? '' : `<div class="back">🏠 ${fmt(tr.arriveShop)} ${backWhy(tr)}</div>`)
       + `<div class="go"><span class="tk">第${zhNum(k + 1)}趟</span><span class="gt">${k === 0 ? '出發' : '再出發'} ${fmt(tr.depart)}</span></div>`
@@ -735,7 +735,7 @@ function renderRoute(r) {
       html += `<tr class="${bad ? 'bad' : ''}${late ? ' late' : ''}"><td class="num"><span class="dot">${numOf[vi]}</span></td>
         <td class="strong">${esc(s.name)}${s.receipt ? ' 🧾' : ''}${s.phone ? `<br><a class="tel-s" href="tel:${esc(s.phone.replace(/[^0-9+#]/g, ''))}">📞 ${esc(s.contact || '')} ${esc(s.phone)}</a>` : ''}</td>
         <td class="r">${esc(s.qty || '')}${s.soup ? `/${esc(s.soup)}` : ''}</td>
-        <td class="r strong">${fmt(tl.arrive[vi])}</td><td class="r">${esc(s.time)}</td>
+        <td class="r">${esc(s.time)}</td><td class="r strong">${fmt(tl.arrive[vi])}</td>
         <td class="r ${late ? 'diff-late' : 'diff-ok'}">${fmtDiff(tl.diff[vi])}</td></tr>`;
     });
   });
@@ -775,12 +775,6 @@ function renderRoute(r) {
   });
   if (why.length) html += `<div class="info"><b>📋 排序說明</b><ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul></div>`;
   if (tips.length) html += `<div class="advice"><h3>⚠️ 需要注意</h3><ul>${tips.map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
-  else {
-    const lateN = Object.values(tl.diff).filter((d) => Math.round(d) > 0).length;
-    html += lateN
-      ? `<div class="good">✅ 沒有人晚超過 ${TOLERANCE} 分鐘（有 ${lateN} 站會稍微晚到，已用紅字標示）</div>`
-      : `<div class="good">👍 每一站都準時（提早 ${earlyMax()} 分鐘內送到都算準時）</div>`;
-  }
 
   // 4. 整條路線丟進 Google 地圖
   const segs = routeUrls(r, numOf);
