@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>添飯外送路線</title>
+  <meta name="theme-color" content="#b4462b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="外送路線">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🍱 添飯外送路線</div>
+    <button id="syncBadge" class="badge" type="button">…</button>
+  </header>
+
+  <main>
+    <!-- 訂單 -->
+    <section id="page-orders" class="page active">
+      <div class="row">
+        <label class="lbl" for="orderDate">送餐日期</label>
+        <input id="orderDate" type="date" class="inp">
+      </div>
+
+      <div class="card">
+        <h2>新增一筆訂單</h2>
+        <label class="lbl" for="oName">客戶名稱</label>
+        <div class="suggest-wrap">
+          <input id="oName" class="inp" autocomplete="off" placeholder="打字搜尋，或點一下看清單">
+          <div id="oSuggest" class="suggest hidden"></div>
+        </div>
+        <label class="lbl" for="oAddr">地址</label>
+        <input id="oAddr" class="inp" autocomplete="off" placeholder="例：東勢區正一街8號">
+        <div class="two">
+          <div>
+            <label class="lbl" for="oTime">送達時間</label>
+            <input id="oTime" type="time" class="inp">
+          </div>
+          <div>
+            <label class="lbl" for="oNote">這單備註</label>
+            <input id="oNote" class="inp" placeholder="例：3個排骨">
+          </div>
+        </div>
+        <button id="addOrderBtn" class="btn primary big" type="button">＋ 加入訂單</button>
+        <button id="cancelEditBtn" class="btn big hidden" type="button">取消編輯</button>
+      </div>
+
+      <div class="list-head">
+        <h2 id="orderCount">今天的訂單</h2>
+      </div>
+      <div id="orderList"></div>
+      <button id="goRouteBtn" class="btn primary big" type="button">🛵 排出送餐路線 →</button>
+    </section>
+
+    <!-- 路線 -->
+    <section id="page-route" class="page">
+      <div class="seg" role="group" aria-label="交通工具">
+        <button class="seg-btn" data-vehicle="moto" type="button">🛵 機車</button>
+        <button class="seg-btn" data-vehicle="car" type="button">🚗 汽車</button>
+      </div>
+      <button id="calcBtn" class="btn primary big" type="button">計算最佳路線</button>
+      <div id="routeOut"></div>
+    </section>
+
+    <!-- 客戶 -->
+    <section id="page-customers" class="page">
+      <input id="custSearch" class="inp" placeholder="🔍 搜尋客戶名稱或地址">
+      <button id="newCustBtn" class="btn big" type="button">＋ 新增客戶</button>
+      <div id="custList"></div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="page-settings" class="page">
+      <div class="card">
+        <h2>店家</h2>
+        <label class="lbl" for="sShopName">店名</label>
+        <input id="sShopName" class="inp">
+        <label class="lbl" for="sShopAddr">出發地址</label>
+        <input id="sShopAddr" class="inp">
+        <div id="sShopGeo" class="hint"></div>
+      </div>
+      <div class="card">
+        <h2>時間</h2>
+        <div class="two">
+          <div><label class="lbl" for="sDwell">每站停留（分鐘）</label><input id="sDwell" type="number" inputmode="decimal" min="0" step="0.5" class="inp"></div>
+          <div><label class="lbl" for="sPrep">出發準備（分鐘）</label><input id="sPrep" type="number" inputmode="numeric" min="0" class="inp"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl" for="sMoto">機車時間係數</label><input id="sMoto" type="number" inputmode="decimal" step="0.05" min="0.3" max="1.5" class="inp"></div>
+          <div><label class="lbl" for="sSpeed">離線估算車速（汽車 km/h）</label><input id="sSpeed" type="number" inputmode="numeric" min="10" max="90" class="inp"></div>
+        </div>
+        <p class="hint">機車時間＝汽車時間 × 係數（0.85 代表機車比汽車快約 15%）。誤差容許：15 分鐘。</p>
+      </div>
+      <div class="card">
+        <h2>連線到 Google 試算表</h2>
+        <label class="lbl" for="sApi">Apps Script 網址</label>
+        <input id="sApi" class="inp" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+        <label class="lbl" for="sToken">通關密碼</label>
+        <input id="sToken" class="inp" autocomplete="off" autocapitalize="characters">
+        <p class="hint">網址和密碼只存在這台裝置上，不會出現在公開的程式碼裡。</p>
+      </div>
+      <button id="saveSettingsBtn" class="btn primary big" type="button">儲存設定並測試連線</button>
+      <div id="settingsMsg" class="hint"></div>
+
+      <div class="card">
+        <h2>備份</h2>
+        <p class="hint">客戶資料平常就存在你的 Google 試算表。這裡可以另外下載一份「這台裝置上的全部資料」（客戶、訂單、設定，不含密碼）。</p>
+        <button id="exportBtn" class="btn big" type="button">⬇️ 下載備份檔</button>
+        <label class="btn big filebtn">⬆️ 從備份檔還原<input id="importFile" type="file" accept=".json,application/json"></label>
+      </div>
+      <p class="hint center" id="versionTxt"></p>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button class="tab active" data-page="orders" type="button"><span>📝</span>訂單</button>
+    <button class="tab" data-page="route" type="button"><span>🗺️</span>路線</button>
+    <button class="tab" data-page="customers" type="button"><span>👥</span>客戶</button>
+    <button class="tab" data-page="settings" type="button"><span>⚙️</span>設定</button>
+  </nav>
+
+  <!-- 客戶編輯視窗 -->
+  <dialog id="custDlg">
+    <form method="dialog" id="custForm">
+      <h2 id="custDlgTitle">編輯客戶</h2>
+      <label class="lbl" for="cName">名稱</label>
+      <input id="cName" class="inp" required>
+      <label class="lbl" for="cAddr">地址</label>
+      <input id="cAddr" class="inp" required>
+      <label class="lbl" for="cNote">備註（例：放警衛室、電話）</label>
+      <input id="cNote" class="inp">
+      <div id="cGeo" class="hint"></div>
+      <button id="cSave" class="btn primary big" value="save" type="submit">儲存</button>
+      <button id="cDelete" class="btn danger big" value="delete" type="submit">刪除這位客戶</button>
+      <button class="btn big" value="cancel" type="submit" formnovalidate>取消</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
