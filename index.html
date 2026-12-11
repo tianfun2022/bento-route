@@ -40,11 +40,11 @@
         <input id="oAddr" class="inp" autocomplete="off" placeholder="例：東勢區正一街8號">
         <div class="two">
           <div>
-            <label class="lbl" for="oContact">聯絡人（可不填）</label>
+            <label class="lbl" for="oContact">聯絡人 <b class="req">＊</b></label>
             <input id="oContact" class="inp" autocomplete="off" placeholder="例：王小姐">
           </div>
           <div>
-            <label class="lbl" for="oPhone">聯絡電話（可不填）</label>
+            <label class="lbl" for="oPhone">聯絡電話 <b class="req">＊</b></label>
             <input id="oPhone" type="tel" inputmode="tel" class="inp" autocomplete="off" placeholder="例：0912345678">
           </div>
         </div>
@@ -65,9 +65,15 @@
           </div>
         </div>
         <div class="two">
-          <div>
-            <span class="lbl">收據</span>
-            <label class="check in-grid"><input id="oReceipt" type="checkbox"><span>🧾 需要收據</span></label>
+          <div class="two tight">
+            <div>
+              <span class="lbl">收據</span>
+              <label class="check in-grid sm"><input id="oReceipt" type="checkbox"><span>🧾 要</span></label>
+            </div>
+            <div>
+              <span class="lbl">時間固定</span>
+              <label class="check in-grid sm fix"><input id="oFixed" type="checkbox"><span>📌 固定</span></label>
+            </div>
           </div>
           <div>
             <span class="lbl">外送員</span>

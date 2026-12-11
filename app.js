@@ -1,7 +1,7 @@
 /* 添飯外送路線 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.10（2026-12）';
+const VERSION = 'v1.11（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -24,7 +24,7 @@ if (!settings.vehicles || !settings.vehicles[1]) settings.vehicles = { 1: settin
 let customers = store.get('customers', []);     // [{id,name,address,note,lat,lng,geo,updatedAt,deleted}]
 let outbox = store.get('outbox', []);           // 還沒上傳到試算表的客戶 id
 let orderOutbox = store.get('orderOutbox', []); // 還沒上傳到試算表的訂單 id
-let ordersByDate = store.get('orders', {});     // {'2026-12-10': [{id,customerId,name,address,time,qty}]}
+let ordersByDate = store.get('orders', {});     // {'2026-12-10': [{id,date,customerId,name,address,time,qty,soup,contact,phone,receipt,fixed,driver,delivered,deliveredAt,updatedAt,deleted}]}
 let lastRoute = store.get('lastRoute', null);
 
 function saveAll() {
@@ -236,7 +236,8 @@ function renderOrders() {
   const isToday = currentDate === todayStr();
   const total = list.reduce((s, o) => s + (Number(o.qty) || 0), 0);
   const soup = list.reduce((s, o) => s + (Number(o.soup) || 0), 0);
-  $('orderCount').textContent = `${isToday ? '今天' : currentDate.slice(5).replace('-', '/')}的訂單（${list.length} 筆，便當 ${total} 顆、湯 ${soup} 份）`;
+  const doneN = list.filter((o) => o.delivered).length;
+  $('orderCount').textContent = `${isToday ? '今天' : currentDate.slice(5).replace('-', '/')}的訂單（${list.length} 筆，便當 ${total} 顆、湯 ${soup} 份${doneN ? `，已送達 ${doneN}` : ''}）`;
   $('orderList').innerHTML = list.length ? list.map((o) => `
     <div class="item${o.id === editingOrderId ? ' editing' : ''}${o.id === flashOrderId ? ' flash' : ''}" data-oid="${esc(o.id)}">
       <div class="t">${esc(o.time)}</div>
@@ -247,6 +248,8 @@ function renderOrders() {
         ${o.qty ? `<span class="qty">🍱 ${esc(o.qty)} 顆</span>` : (o.note ? `<div class="ad">🍱 ${esc(o.note)}</div>` : '<div class="geo-bad">⚠️ 還沒填便當數量</div>')}
         ${Number(o.soup) > 0 ? `<span class="qty soup">🍲 湯 ${esc(o.soup)} 份</span>` : ''}
         ${o.receipt ? '<span class="receipt">🧾 要收據</span>' : ''}
+        ${o.fixed ? '<span class="qty fixed">📌 時間固定</span>' : ''}
+        ${o.delivered ? `<span class="qty done">✅ 已送達 ${o.deliveredAt ? fmt(new Date(o.deliveredAt).getHours() * 60 + new Date(o.deliveredAt).getMinutes()) : ''}</span>` : ''}
         ${o.lat == null ? '<div class="geo-bad">⚠️ 地址尚未定位</div>' : ''}
       </div>
       <div class="acts">
@@ -279,7 +282,7 @@ function pickCustomer(id) {
 function resetOrderForm() {
   editingOrderId = null; selectedCustId = null;
   ['oName', 'oAddr', 'oTime', 'oQty', 'oContact', 'oPhone'].forEach((k) => ($(k).value = ''));
-  $('oSoup').value = 0; $('oReceipt').checked = false; setOrderDriver(1);
+  $('oSoup').value = 0; $('oReceipt').checked = false; $('oFixed').checked = false; setOrderDriver(1);
   $('addOrderBtn').textContent = '＋ 加入訂單';
   $('cancelEditBtn').classList.add('hidden');
   renderOrders();
@@ -288,9 +291,11 @@ function resetOrderForm() {
 function submitOrder() {
   const name = $('oName').value.trim(), address = $('oAddr').value.trim(), time = $('oTime').value, qty = parseInt($('oQty').value, 10);
   const soupTxt = $('oSoup').value.trim(), soup = parseInt(soupTxt, 10);
-  const contact = $('oContact').value.trim(), phone = $('oPhone').value.trim(), receipt = $('oReceipt').checked;
+  const contact = $('oContact').value.trim(), phone = $('oPhone').value.trim(), receipt = $('oReceipt').checked, fixed = $('oFixed').checked;
   if (!name) return toast('請輸入客戶名稱');
   if (!address) return toast('請輸入地址');
+  if (!contact) return toast('請填聯絡人');
+  if ((phone.match(/\d/g) || []).length < 8) return toast('請填聯絡電話（至少 8 碼數字）');
   if (!time) return toast('請選送達時間');
   if (!(qty > 0)) return toast('請填便當數量（幾顆）');
   if (soupTxt === '' || !(soup >= 0) || String(soup) !== soupTxt.replace(/^0+(?=\d)/, '')) return toast('請填湯的數量（沒有就填 0）');
@@ -307,7 +312,9 @@ function submitOrder() {
     }
   }
 
-  const o = { id: editingOrderId || uid(), date: currentDate, customerId: c.id, name: c.name, address: c.address, time, qty, soup, contact, phone, receipt, driver: orderDriver };
+  const prev = editingOrderId ? findOrder(editingOrderId) : null;
+  const o = { id: editingOrderId || uid(), date: currentDate, customerId: c.id, name: c.name, address: c.address, time, qty, soup, contact, phone, receipt, fixed, driver: orderDriver,
+    delivered: !!(prev && prev.delivered), deliveredAt: prev ? prev.deliveredAt || 0 : 0 };
   markOrderChanged(o);
   const list = ordersAll();
   const i = list.findIndex((x) => x.id === o.id);
@@ -380,7 +387,8 @@ function planVisits(seq, shop, vehicle, cap, gapMask = -1, info = null) {
       }
     }
     t += leg(prev, s);
-    if (t < s.target - leadMin()) t = s.target - leadMin();
+    const lw = s.fixed ? 0 : leadMin();                    // 時間固定的單：等到指定時間才送
+    if (t < s.target - lw) t = s.target - lw;               // 太早到就在附近等
     t += dwell; load += q; prev = s;
     visits.push(s);
   });
@@ -405,7 +413,8 @@ function runTrip(visits, tr, legs, dep, w) {
     const s = visits[vi];
     t += legs[vi - 1];
     let wt = 0;
-    if (t < s.target - w) { wt = s.target - w - t; t = s.target - w; }
+    const ww = s.fixed ? 0 : w;                    // 時間固定：一定在指定時間送到（早到就等）
+    if (t < s.target - ww) { wt = s.target - ww - t; t = s.target - ww; }
     arr.push(t); wait.push(wt); t += dwell;
   });
   return { dep, w, arr, wait, back: t + legs[tr.end - 1] };
@@ -415,7 +424,7 @@ function tripScore(visits, tr, res, hasNext) {
   let sc = 0;
   tr.stops.forEach((vi, n) => {
     const d = res.arr[n] - visits[vi].target;                 // 正數＝晚到
-    if (d > 0) sc += d * 10 + Math.max(0, d - TOLERANCE) * 50; // 晚到最嚴重
+    if (d > 0) sc += d * 10 + Math.max(0, d - TOLERANCE) * 50 + (visits[vi].fixed ? d * 200 : 0); // 晚到最嚴重；時間固定的單更嚴重
     else sc += Math.max(0, -d - leadMin());                     // 比平常更早到，小扣分
   });
   return sc + (hasNext ? res.back * 3 : res.back * 0.01);     // 後面還有一趟時，越早回店越好
@@ -485,8 +494,9 @@ function evalSeq(seq, shop, vehicle, cap) {
     const legs = estLegs(visits, shop, vehicle).map((l) => l.min);
     const tl = timeline(visits, legs, null);
     let cost = 0;
-    Object.values(tl.diff).forEach((d) => {
-      if (d > 0) cost += d * 10 + Math.max(0, d - TOLERANCE) * 50;
+    Object.keys(tl.diff).forEach((vi) => {
+      const d = tl.diff[vi];
+      if (d > 0) cost += d * 10 + Math.max(0, d - TOLERANCE) * 50 + (visits[vi].fixed ? d * 200 : 0);
       else cost += Math.max(0, -d - leadMin());
     });
     for (let i = 1; i < seq.length; i++) cost += Math.max(0, seq[i - 1].target - seq[i].target) * 0.5; // 時間早的優先
@@ -611,7 +621,7 @@ function computeRoute(driver, list, canOnlineP) {
       driver, at: Date.now(), date: currentDate, vehicle, cap, mode, note, motoSource, shop, legs, legKm, tl, tlNow, earliest, split, carLate,
       visits: visits.map((v) => (v.depot ? { depot: true, reload: !!v.reload, reason: v.reason || '' }
         : { id: v.id, name: v.name, address: v.address, lat: v.lat, lng: v.lng, time: v.time, target: v.target, qty: v.qty,
-            soup: Number(v.soup) || 0, contact: v.contact || '', phone: v.phone || '', receipt: !!v.receipt, note: v.note, custNote: v.custNote })),
+            soup: Number(v.soup) || 0, contact: v.contact || '', phone: v.phone || '', receipt: !!v.receipt, fixed: !!v.fixed, note: v.note, custNote: v.custNote })),
       overCap: stops.filter((s) => spaceOf(s) > cap + 0.01).map((s) => `${s.name}（${loadText(s.qty, s.soup)}）`),
       skipped: skipped.map((s) => s.name)
     };
@@ -632,13 +642,16 @@ async function calcRoute() {
       const mine = list.filter((o) => driverOf(o) === d);
       if (mine.length) drivers[d] = await computeRoute(d, mine, canOnline);
     }
-    lastRoute = { at: Date.now(), date: currentDate, drivers };
+    lastRoute = { at: Date.now(), date: currentDate, drivers, sig: routeSig() };
     if (!drivers[routeDriver]) routeDriver = drivers[1] ? 1 : 2;
     saveAll(); renderRouteView();
   } finally {
     $('calcBtn').disabled = false; $('calcBtn').textContent = '計算最佳路線（兩位外送員）';
   }
 }
+
+// 會影響路線的訂單內容（用來判斷「訂單有更新，請重新計算」；點「已送達」不算）
+const routeSig = () => orders().map((o) => [o.id, o.time, o.qty, o.soup, o.driver, o.customerId, o.fixed ? 1 : 0, (findCustomer(o.customerId) || o).address].join('|')).sort().join('#');
 
 // 路線頁：上方切換外送員，下面顯示那一位的路線
 function renderRouteView() {
@@ -652,7 +665,7 @@ function renderRouteView() {
   document.querySelectorAll('[data-rdriver]').forEach((b) => b.classList.toggle('on', Number(b.dataset.rdriver) === routeDriver));
   renderVehicle();
   if (!lr) return renderRoute(null);
-  const changed = orders().some((o) => (o.updatedAt || 0) > (lr.at || 0)) || ordersAll().some((o) => o.deleted && (o.updatedAt || 0) > (lr.at || 0));
+  const changed = lr.sig !== undefined && lr.sig !== routeSig();
   const r = lr.drivers[routeDriver];
   if (!r) { $('routeOut').innerHTML = `<div class="empty">外送員 ${routeDriver} 這一天沒有訂單。</div>`; return; }
   renderRoute(r);
@@ -694,7 +707,7 @@ function renderRoute(r) {
   const tl = r.tl, V = r.visits, trips = tl.trips;
   const numOf = {}; let n = 0;
   V.forEach((v, i) => { if (!v.depot) numOf[i] = ++n; });
-  const isBad = (vi) => tl.diff[vi] > TOLERANCE;   // 晚到超過 15 分（提早 15 分內都算準時）
+  const isBad = (vi) => tl.diff[vi] > TOLERANCE || (V[vi].fixed && Math.round(tl.diff[vi]) > 0);   // 晚到超過 15 分；時間固定的單晚 1 分就算
   const totalKm = r.legKm.reduce((s, v) => s + v, 0);
   const totalQty = V.reduce((s, v) => s + (v.depot ? 0 : Number(v.qty) || 0), 0);
   const totalSoup = V.reduce((s, v) => s + (v.depot ? 0 : Number(v.soup) || 0), 0);
@@ -724,22 +737,27 @@ function renderRoute(r) {
   </div>`;
 
   // 2. 順序簡表
-  html += `<h3 class="sec">送餐順序</h3><table class="seq"><thead><tr><th></th><th>客戶</th><th class="r">便當/湯</th><th class="r">要求</th><th class="r">預計</th><th class="r">差距</th></tr></thead><tbody>`;
+  html += `<h3 class="sec">送餐順序</h3><table class="seq"><thead><tr><th></th><th>客戶</th><th class="r">便當/湯</th><th class="r">要求</th><th class="r">預計</th><th class="r">差距</th><th class="dv">送達</th></tr></thead><tbody>`;
   trips.forEach((tr, k) => {
     const head = (k === 0 ? '' : `<div class="back">🏠 ${fmt(tr.arriveShop)} ${backWhy(tr)}</div>`)
       + `<div class="go"><span class="tk">第${zhNum(k + 1)}趟</span><span class="gt">${k === 0 ? '出發' : '再出發'} ${fmt(tr.depart)}</span></div>`
       + `<div class="ld">載 ${tripLoad(tr)}</div>`;
-    html += `<tr class="trip-head"><td colspan="6">${head}</td></tr>`;
+    html += `<tr class="trip-head"><td colspan="7">${head}</td></tr>`;
     tr.stops.forEach((vi) => {
       const s = V[vi], bad = isBad(vi), late = Math.round(tl.diff[vi]) > 0;
-      html += `<tr class="${bad ? 'bad' : ''}${late ? ' late' : ''}"><td class="num"><span class="dot">${numOf[vi]}</span></td>
-        <td class="strong">${esc(s.name)}${s.receipt ? ' 🧾' : ''}${s.phone ? `<br><a class="tel-s" href="tel:${esc(s.phone.replace(/[^0-9+#]/g, ''))}">📞 ${esc(s.contact || '')} ${esc(s.phone)}</a>` : ''}</td>
+      const live = findOrder(s.id) || {}, done = !!live.delivered;   // 已送達狀態用即時資料（其他裝置點的也會同步過來）
+      html += `<tr class="${bad ? 'bad' : ''}${late ? ' late' : ''}${done ? ' done' : ''}"><td class="num"><span class="dot">${done ? '✓' : numOf[vi]}</span></td>
+        <td class="strong">${esc(s.name)}${s.fixed ? '<span class="fixtag">📌固定</span>' : ''}${s.receipt ? ' 🧾' : ''}</td>
         <td class="r">${esc(s.qty || '')}${s.soup ? `/${esc(s.soup)}` : ''}</td>
         <td class="r">${esc(s.time)}</td><td class="r strong">${fmt(tl.arrive[vi])}</td>
-        <td class="r ${late ? 'diff-late' : 'diff-ok'}">${fmtDiff(tl.diff[vi])}</td></tr>`;
+        <td class="r ${late ? 'diff-late' : 'diff-ok'}">${fmtDiff(tl.diff[vi])}</td>
+        <td class="dv"><button type="button" class="dvbtn${done ? ' on' : ''}" data-deliver="${esc(s.id)}" aria-label="已送達">${done ? '✓' : ''}</button>${done && live.deliveredAt ? `<span class="dvt">${fmt(new Date(live.deliveredAt).getHours() * 60 + new Date(live.deliveredAt).getMinutes())}</span>` : ''}</td></tr>`;
+      if (s.phone || s.contact) html += `<tr class="sub${bad ? ' bad' : ''}${done ? ' done' : ''}"><td></td><td colspan="6">${s.phone ? `<a class="tel-s" href="tel:${esc(s.phone.replace(/[^0-9+#]/g, ''))}">📞 ${esc(s.contact || '')}　${esc(s.phone)}</a>` : `👤 ${esc(s.contact)}`}</td></tr>`;
     });
   });
-  html += `<tr class="depot"><td colspan="6">🏠 ${fmt(tl.back)} 回到店裡</td></tr></tbody></table>`;
+  html += `<tr class="depot"><td colspan="7">🏠 ${fmt(tl.back)} 回到店裡</td></tr></tbody></table>`;
+  const allStops = V.filter((v) => !v.depot), doneCnt = allStops.filter((v) => (findOrder(v.id) || {}).delivered).length;
+  if (doneCnt) html += `<p class="dvsum">✅ 已送達 ${doneCnt} / ${allStops.length} 站</p>`;
 
   // 3. 提醒與建議
   const tips = [];
@@ -894,7 +912,7 @@ function bind() {
       const o = orderView(orders().find((x) => x.id === ed.dataset.oedit));
       editingOrderId = o.id; selectedCustId = o.customerId;
       $('oName').value = o.name; $('oAddr').value = o.address; $('oTime').value = o.time; $('oQty').value = o.qty || '';
-      $('oSoup').value = o.soup || 0; $('oContact').value = o.contact || ''; $('oPhone').value = o.phone || ''; $('oReceipt').checked = !!o.receipt; setOrderDriver(driverOf(o));
+      $('oSoup').value = o.soup || 0; $('oContact').value = o.contact || ''; $('oPhone').value = o.phone || ''; $('oReceipt').checked = !!o.receipt; $('oFixed').checked = !!o.fixed; setOrderDriver(driverOf(o));
       $('addOrderBtn').textContent = '✔ 儲存修改'; $('cancelEditBtn').classList.remove('hidden');
       renderOrders();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -906,6 +924,18 @@ function bind() {
     if (lastRoute && lastRoute.date === currentDate && lastRoute.drivers) calcRoute();
   }));
   $('calcBtn').addEventListener('click', calcRoute);
+  // 已送達：外送員在手機上點，會同步到試算表和店裡的平板
+  $('routeOut').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-deliver]');
+    if (!b) return;
+    const o = findOrder(b.dataset.deliver);
+    if (!o) return toast('找不到這筆訂單，可能已被刪除');
+    if (o.delivered) {
+      if (!confirm(`取消「${orderView(o).name}」的已送達？`)) return;
+      o.delivered = false; o.deliveredAt = 0;
+    } else { o.delivered = true; o.deliveredAt = Date.now(); toast(`✅ ${orderView(o).name} 已送達`); }
+    markOrderChanged(o); saveAll(); renderRouteView(); renderOrders(); updateBadge(); sync();
+  });
   document.querySelectorAll('[data-rdriver]').forEach((b) => b.addEventListener('click', () => { routeDriver = Number(b.dataset.rdriver); renderRouteView(); }));
   document.querySelectorAll('[data-odriver]').forEach((b) => b.addEventListener('click', () => setOrderDriver(Number(b.dataset.odriver))));
 
@@ -947,7 +977,7 @@ saveAll();
 bind(); renderAll();
 renderRouteView();
 sync();
-setInterval(() => { if (!document.hidden) sync(); }, 60 * 1000); // 每分鐘抓一次其他裝置的新訂單
+setInterval(() => { if (!document.hidden) sync(); }, 30 * 1000); // 每 30 秒抓一次其他裝置的新訂單、已送達狀態
 
 /* 自動更新：每次打開或切回 App 都檢查新版，有新版就自動換上 */
 if ('serviceWorker' in navigator) {

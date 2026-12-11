@@ -265,3 +265,34 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 /* v1.10：客戶名稱大一點 */
 .seq td.strong:nth-child(2) { font-size: 1.12rem; line-height: 1.3; }
 @media (max-width: 420px) { .seq td.strong:nth-child(2) { font-size: 1.02rem; } }
+
+/* v1.11：必填記號、收據／時間固定並排、已送達 */
+.req { color: var(--add); font-weight: 800; }
+.check.in-grid.sm { padding: 6px 8px; gap: 6px; justify-content: center; font-size: .95rem; }
+.check.in-grid.sm input { width: 22px; height: 22px; }
+.check.fix:has(input:checked) { border-color: var(--add); background: #fff0f0; }
+.check.fix input { accent-color: var(--add); }
+@media (max-width: 400px) { .check.in-grid.sm { font-size: .85rem; padding: 6px 4px; gap: 4px; } }
+.fixtag { display: inline-block; font-size: .72rem; font-weight: 800; color: #fff; background: var(--add); border-radius: 6px; padding: 0 5px; margin-left: 4px; vertical-align: 2px; white-space: nowrap; }
+.item .fixed { background: #fff0f0; color: var(--add); }
+.item .done { background: var(--okbg); color: var(--ok); }
+.item.delivered { opacity: .6; }
+.seq td.dv { width: 44px; text-align: center; padding-left: 2px; padding-right: 4px; }
+.dvbtn { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-size: 1.2rem; cursor: pointer; line-height: 1; padding: 0; }
+.dvbtn:active { transform: scale(.92); }
+.dvbtn.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.dvt { display: block; font-size: .68rem; color: var(--ok); font-weight: 700; margin-top: 2px; white-space: nowrap; }
+.seq tr.done td { background: #f1f8f3; }
+.seq tr.done td.strong:nth-child(2) { text-decoration: line-through; color: var(--muted); }
+.seq tr.done .dot { background: var(--ok); }
+.dvsum { font-weight: 700; color: var(--ok); margin: 6px 2px 0; }
+
+/* v1.11：電話獨立一行，讓客戶名稱有空間 */
+.seq tr.sub td { border-top: 0; padding-top: 0; padding-bottom: 8px; }
+.seq tr.sub .tel-s { font-size: .85rem; white-space: nowrap; word-break: normal; }
+@media (max-width: 420px) {
+  .seq td.r { font-size: .82rem; }
+  .seq th { font-size: .72rem; }
+  .dvbtn { width: 36px; height: 36px; }
+  .seq td.dv { width: 38px; }
+}
