@@ -1,7 +1,7 @@
 /* 添飯外送路線 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.11（2026-12）';
+const VERSION = 'v1.12（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -17,7 +17,8 @@ const DEFAULT_SETTINGS = {
   shopLat: 24.2577, shopLng: 120.8286, shopGeoFor: '', // 先用東勢市區大概位置，連線後自動精準定位
   dwellMin: 3, prepMin: 10, motoFactor: 0.85, carSpeed: 35,
   motoCap: 50, carCap: 150, reloadMin: 5, soupFactor: 2 / 3, leadMin: 10, earlyMax: 15,
-  apiUrl: '', token: '', vehicle: 'moto', vehicles: { 1: 'moto', 2: 'moto' }
+  apiUrl: '', token: '', vehicle: 'moto', vehicles: { 1: 'moto', 2: 'moto' },
+  role: '', driver: 1   // role：'admin'＝店內主帳號，'driver'＝外送員手機（driver＝1 或 2）
 };
 let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
 if (!settings.vehicles || !settings.vehicles[1]) settings.vehicles = { 1: settings.vehicle || 'moto', 2: 'moto' };
@@ -26,10 +27,14 @@ let outbox = store.get('outbox', []);           // 還沒上傳到試算表的�
 let orderOutbox = store.get('orderOutbox', []); // 還沒上傳到試算表的訂單 id
 let ordersByDate = store.get('orders', {});     // {'2026-12-10': [{id,date,customerId,name,address,time,qty,soup,contact,phone,receipt,fixed,driver,delivered,deliveredAt,updatedAt,deleted}]}
 let lastRoute = store.get('lastRoute', null);
+let driverRoute = store.get('driverRoute', null);   // 外送員手機：店裡發佈的路線 {date, data, updatedAt}
+if (!settings.role && settings.apiUrl && settings.token) settings.role = 'admin'; // v1.11 以前裝好的裝置＝主帳號
+const isDriver = () => settings.role === 'driver';
+const isPhone = () => { const ua = navigator.userAgent; return /iPhone|iPod/.test(ua) || (/Android/.test(ua) && /Mobile/.test(ua)); };
 
 function saveAll() {
   store.set('settings', settings); store.set('customers', customers); store.set('outbox', outbox); store.set('orderOutbox', orderOutbox);
-  store.set('orders', ordersByDate); store.set('lastRoute', lastRoute);
+  store.set('orders', ordersByDate); store.set('lastRoute', lastRoute); store.set('driverRoute', driverRoute);
 }
 
 /* ================= 小工具 ================= */
@@ -81,6 +86,7 @@ async function api(action, payload = {}, timeoutMs = 30000) {
 
 let syncing = false;
 async function sync({ quiet = true } = {}) {
+  if (isDriver()) return driverSync({ quiet });
   if (syncing || !apiReady() || !online()) { updateBadge(); return false; }
   syncing = true; updateBadge();
   try {
@@ -645,6 +651,7 @@ async function calcRoute() {
     lastRoute = { at: Date.now(), date: currentDate, drivers, sig: routeSig() };
     if (!drivers[routeDriver]) routeDriver = drivers[1] ? 1 : 2;
     saveAll(); renderRouteView();
+    publishRoutes(drivers);
   } finally {
     $('calcBtn').disabled = false; $('calcBtn').textContent = '計算最佳路線（兩位外送員）';
   }
@@ -669,7 +676,7 @@ function renderRouteView() {
   const r = lr.drivers[routeDriver];
   if (!r) { $('routeOut').innerHTML = `<div class="empty">外送員 ${routeDriver} 這一天沒有訂單。</div>`; return; }
   renderRoute(r);
-  if (changed) $('routeOut').insertAdjacentHTML('afterbegin', '<div class="banner offline">🔄 訂單有更新（可能是其他裝置新增或修改），請重新按「計算最佳路線」。</div>');
+  if (changed) $('routeOut').insertAdjacentHTML('afterbegin', '<div class="banner offline">🔄 訂單有更新，請重新按「計算最佳路線」（外送員手機上還是舊路線）。</div>');
 }
 
 /* ---------- Google 地圖連結 ---------- */
@@ -698,8 +705,9 @@ function routeUrls(r, numOf) {
   return out;
 }
 
-function renderRoute(r) {
-  const out = $('routeOut');
+function renderRoute(r, opt = {}) {
+  const D = !!opt.driver;                 // 外送員手機：只顯示送餐順序和 Google 路線
+  const out = opt.target || $('routeOut');
   if (!r) { out.innerHTML = '<div class="empty">按上面的按鈕，依照這一天的訂單排出路線。</div>'; return; }
   if (r.error) { out.innerHTML = `<div class="advice"><h3>無法計算</h3>${esc(r.error)}</div>`; return; }
   if (!r.visits) { out.innerHTML = '<div class="empty">程式已更新，請重新按「計算最佳路線」。</div>'; return; }
@@ -717,11 +725,11 @@ function renderRoute(r) {
   const vText = r.vehicle === 'moto' ? '🛵 機車' : '🚗 汽車';
   const calcAt = new Date(r.at);
 
-  let html = r.mode === 'online' ? ''
+  let html = (D || r.mode === 'online') ? ''
     : `<div class="banner offline">⚠️ 外送員 ${r.driver}・離線粗估，誤差較大<br><span style="font-weight:400">用直線距離 × 平均車速估算 ${esc(r.note)}</span></div>`;
 
-  // 1. 摘要：出發 → 總里程、總時間 → 送完最後一站、回到店裡
-  html += `<div class="summary">
+  // 1. 摘要：出發 → 總里程、總時間 → 送完最後一站、回到店裡（外送員手機不顯示）
+  if (!D) html += `<div class="summary">
     <div class="box depart"><div class="k">外送員 ${r.driver} 建議從店裡出發</div><div class="v">${fmt(tl.depart)}</div>
       <div class="k">出發前 ${settings.prepMin} 分鐘開始準備（${fmt(tl.depart - settings.prepMin)}）・第一趟載 ${tripLoad(trips[0])}</div></div>
     <div class="row4">
@@ -791,8 +799,8 @@ function renderRoute(r) {
       else why.push(`「${esc(s.name)}」（${esc(s.time)}）排到第${zhNum(k + 1)}趟，這樣整體的遲到時間最少。`);
     });
   });
-  if (why.length) html += `<div class="info"><b>📋 排序說明</b><ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul></div>`;
-  if (tips.length) html += `<div class="advice"><h3>⚠️ 需要注意</h3><ul>${tips.map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
+  if (why.length && !D) html += `<div class="info"><b>📋 排序說明</b><ul>${why.map((w) => `<li>${w}</li>`).join('')}</ul></div>`;
+  if (tips.length && !D) html += `<div class="advice"><h3>⚠️ 需要注意</h3><ul>${tips.map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
 
   // 4. 整條路線丟進 Google 地圖
   const segs = routeUrls(r, numOf);
@@ -800,8 +808,118 @@ function renderRoute(r) {
   html += segs.map((s) => `<a class="btn big navbtn maptrip" href="${esc(s.url)}" target="_blank" rel="noopener">🗺️ 第${zhNum(s.trip)}趟${s.part ? `（第 ${s.part} 段）` : ''}：${s.names.map(esc).join(' → ')}（共 ${s.names.length} 站）</a>`).join('');
   if (segs.some((s) => s.part)) html += `<p class="hint">Google 地圖在手機上一次最多只能帶 4 站，站數多的那一趟會分段，送完一段再按下一段。</p>`;
 
-  html += `<p class="hint center">計算時間：${r.date} ${pad(calcAt.getHours())}:${pad(calcAt.getMinutes())}　訂單有變動請重新計算</p>`;
+  if (!D) html += `<p class="hint center">計算時間：${r.date} ${pad(calcAt.getHours())}:${pad(calcAt.getMinutes())}　訂單有變動請重新計算</p>`;
   out.innerHTML = html;
+}
+
+/* ================= 外送員手機 ================= */
+// 登入連結：<網址>#login=<base64({u: Apps Script 網址, t: 外送員密碼, d: 外送員編號})>
+const b64enc = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64dec = (str) => JSON.parse(decodeURIComponent(escape(atob(str.replace(/-/g, '+').replace(/_/g, '/')))));
+
+async function shareDriverLink(d) {
+  if (!apiReady() || !online()) return toast('請先連上網路，並在下方完成 Google 試算表連線');
+  try {
+    const tokens = (await api('driverTokens')).tokens;
+    const link = `${location.origin}${location.pathname}#login=${b64enc({ u: settings.apiUrl, t: tokens[d], d })}`;
+    const text = `添飯外送路線｜外送員 ${d} 登入連結（請勿轉傳）\n1. 用手機打開 App（或用瀏覽器打開下面的連結）\n2. 選「外送員手機」，貼上這個連結，按登入\n${link}`;
+    if (navigator.share) { try { await navigator.share({ title: `外送員 ${d} 登入連結`, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    await navigator.clipboard.writeText(text);
+    toast(`已複製外送員 ${d} 的登入連結，請貼到 LINE 傳給外送員`, 3500);
+  } catch (e) { toast('無法取得外送員密碼：' + e.message + '（請先更新 Apps Script）', 4000); }
+}
+
+async function driverLogin(raw) {
+  const msg = $('loginMsg');
+  if (!isPhone()) { msg.textContent = '⚠️ 外送員帳號只能在手機（Android 或 iPhone）上使用。'; return; }
+  let info;
+  try {
+    const m = String(raw || '').match(/login=([A-Za-z0-9_-]+)/);
+    info = b64dec(m ? m[1] : String(raw).trim());
+    if (!info.u || !info.t || !info.d) throw new Error();
+  } catch (e) { msg.textContent = '❌ 看不懂這個連結，請把店裡傳來的整段連結貼上。'; return; }
+  msg.textContent = '登入中…';
+  const prev = Object.assign({}, settings);
+  settings.apiUrl = info.u; settings.token = info.t;
+  try {
+    const r = await api('ping');
+    if (r.role !== 'driver') throw new Error('這不是外送員的登入連結');
+    // 外送員手機不保留其他資料（客戶名單、全部訂單）
+    customers = []; ordersByDate = {}; outbox = []; orderOutbox = []; lastRoute = null; driverRoute = null;
+    settings.role = 'driver'; settings.driver = r.driver;
+    saveAll(); history.replaceState(null, '', location.pathname);
+    applyMode(); toast(`✅ 已登入：外送員 ${r.driver}`);
+    sync({ quiet: true });
+  } catch (e) {
+    settings = prev; saveAll();
+    msg.textContent = '❌ 登入失敗：' + e.message + (online() ? '' : '（目前沒有網路）');
+  }
+}
+
+function logout() {
+  ['settings', 'customers', 'outbox', 'orderOutbox', 'orders', 'lastRoute', 'driverRoute'].forEach((k) => localStorage.removeItem('bento.' + k));
+  location.replace(location.pathname);
+}
+
+async function driverSync({ quiet = true } = {}) {
+  if (syncing || !apiReady() || !online()) { updateBadge(); return false; }
+  syncing = true; updateBadge();
+  try {
+    const date = todayStr();
+    // 1) 先上傳這支手機按的「已送達」
+    for (const id of [...new Set(orderOutbox)]) {
+      const o = findOrder(id);
+      if (o) {
+        try { await api('setDelivered', { id, delivered: !!o.delivered, deliveredAt: o.deliveredAt || 0 }); }
+        catch (e) { if (!/不是你的訂單|找不到/.test(e.message)) throw e; }
+      }
+      orderOutbox = orderOutbox.filter((x) => x !== id);
+    }
+    // 2) 抓店裡發佈的路線＋自己今天的訂單（已送達狀態）
+    const rt = await api('getRoute', { date });
+    const mine = (await api('listMyOrders', { date })).orders;
+    const keep = new Set(orderOutbox), local = ordersByDate[date] || [];
+    ordersByDate = { [date]: mine.map((so) => (keep.has(so.id) && local.find((x) => x.id === so.id)) || so) };
+    driverRoute = { date, data: rt.route ? rt.route.data : null, updatedAt: rt.route ? rt.route.updatedAt : 0 };
+    saveAll(); renderDriver();
+    if (!quiet) toast('✅ 已更新');
+    return true;
+  } catch (e) {
+    if (/通關密碼錯誤/.test(e.message)) toast('登入已失效，請向店裡要新的登入連結', 4000);
+    else if (!quiet) toast('更新失敗：' + e.message, 3500);
+    return false;
+  } finally { syncing = false; updateBadge(); }
+}
+
+function renderDriver() {
+  const today = todayStr(), dr = driverRoute;
+  const t = dr && dr.updatedAt ? new Date(dr.updatedAt) : null;
+  $('drvInfo').innerHTML = `🛵 外送員 ${settings.driver}　${today.slice(5).replace('-', '/')} 送餐路線`
+    + `<small>${t ? `店裡更新路線：${pad(t.getHours())}:${pad(t.getMinutes())}` : ''}</small>`;
+  if (!dr || dr.date !== today || !dr.data || !dr.data.visits) {
+    $('driverOut').innerHTML = '<div class="empty">店裡還沒排好你今天的路線。<br>排好後會自動出現，也可以按下面的「重新整理」。</div>';
+    return;
+  }
+  renderRoute(dr.data, { driver: true, target: $('driverOut') });
+}
+
+// 店內主帳號：算完路線後發佈給外送員手機
+async function publishRoutes(drivers) {
+  if (isDriver() || !apiReady() || !online()) return;
+  try {
+    await api('saveRoutes', { date: currentDate, routes: { 1: drivers[1] && !drivers[1].error ? drivers[1] : null, 2: drivers[2] && !drivers[2].error ? drivers[2] : null } });
+    toast('📤 路線已傳送到外送員手機');
+  } catch (e) { toast('路線沒有傳到外送員手機：' + e.message, 3500); }
+}
+
+function applyMode() {
+  const mode = isDriver() ? 'driver' : (settings.role ? 'admin' : 'login');
+  document.body.classList.toggle('mode-driver', mode === 'driver');
+  document.body.classList.toggle('mode-login', mode === 'login');
+  document.querySelector('.brand').lastChild.textContent = mode === 'driver' ? `外送員 ${settings.driver}` : '添飯外送路線規劃';
+  if (mode === 'driver') { showPage('driver'); renderDriver(); }
+  else if (mode === 'login') showPage('login');
+  else if (document.querySelector('#page-login.active, #page-driver.active')) showPage('orders');
 }
 
 /* ================= 設定 ================= */
@@ -887,7 +1005,7 @@ function renderAll() { renderOrders(); renderCustomers(); renderVehicle(); updat
 
 function bind() {
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showPage(t.dataset.page)));
-  $('syncBadge').addEventListener('click', () => (apiReady() ? sync({ quiet: false }) : showPage('settings')));
+  $('syncBadge').addEventListener('click', () => (apiReady() ? sync({ quiet: false }) : (isDriver() ? null : showPage('settings'))));
 
   $('orderDate').value = currentDate;
   $('orderDate').addEventListener('change', (e) => { currentDate = e.target.value || todayStr(); renderOrders(); renderRouteView(); });
@@ -925,7 +1043,7 @@ function bind() {
   }));
   $('calcBtn').addEventListener('click', calcRoute);
   // 已送達：外送員在手機上點，會同步到試算表和店裡的平板
-  $('routeOut').addEventListener('click', (e) => {
+  const onDeliver = (e) => {
     const b = e.target.closest('[data-deliver]');
     if (!b) return;
     const o = findOrder(b.dataset.deliver);
@@ -934,8 +1052,26 @@ function bind() {
       if (!confirm(`取消「${orderView(o).name}」的已送達？`)) return;
       o.delivered = false; o.deliveredAt = 0;
     } else { o.delivered = true; o.deliveredAt = Date.now(); toast(`✅ ${orderView(o).name} 已送達`); }
-    markOrderChanged(o); saveAll(); renderRouteView(); renderOrders(); updateBadge(); sync();
+    markOrderChanged(o); saveAll();
+    if (isDriver()) renderDriver(); else { renderRouteView(); renderOrders(); }
+    updateBadge(); sync();
+  };
+  $('routeOut').addEventListener('click', onDeliver);
+  $('driverOut').addEventListener('click', onDeliver);
+
+  // 身分選擇、外送員登入
+  $('roleAdmin').addEventListener('click', () => { settings.role = 'admin'; saveAll(); applyMode(); showPage('settings'); });
+  $('roleDriver').addEventListener('click', () => {
+    if (!isPhone()) { $('driverLoginCard').classList.remove('hidden'); $('loginMsg').textContent = '⚠️ 外送員帳號只能在手機（Android 或 iPhone）上使用。'; return; }
+    $('driverLoginCard').classList.remove('hidden'); $('loginLink').focus();
   });
+  $('driverLoginBtn').addEventListener('click', () => driverLogin($('loginLink').value));
+  $('drvRefresh').addEventListener('click', () => sync({ quiet: false }));
+  $('drvLogout').addEventListener('click', () => { if (confirm('確定要登出嗎？登出後要重新貼上登入連結。')) logout(); });
+  $('switchRoleBtn').addEventListener('click', () => {
+    if (confirm('確定要登出這台裝置嗎？\n（客戶和訂單還在 Google 試算表，不會不見；這台裝置上還沒上傳的資料會遺失）')) logout();
+  });
+  document.querySelectorAll('[data-share-driver]').forEach((b) => b.addEventListener('click', () => shareDriverLink(Number(b.dataset.shareDriver))));
   document.querySelectorAll('[data-rdriver]').forEach((b) => b.addEventListener('click', () => { routeDriver = Number(b.dataset.rdriver); renderRouteView(); }));
   document.querySelectorAll('[data-odriver]').forEach((b) => b.addEventListener('click', () => setOrderDriver(Number(b.dataset.odriver))));
 
@@ -976,6 +1112,10 @@ if (!store.get('ordersMigrated', false)) {   // v1.8 前存在這台的訂單，
 saveAll();
 bind(); renderAll();
 renderRouteView();
+applyMode();
+if (location.hash.startsWith('#login=')) {   // 從 LINE 直接點開登入連結
+  if (!settings.role || isDriver()) { $('driverLoginCard').classList.remove('hidden'); $('loginLink').value = location.href; driverLogin(location.href); }
+}
 sync();
 setInterval(() => { if (!document.hidden) sync(); }, 30 * 1000); // 每 30 秒抓一次其他裝置的新訂單、已送達狀態
 

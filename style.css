@@ -296,3 +296,14 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
   .dvbtn { width: 36px; height: 36px; }
   .seq td.dv { width: 38px; }
 }
+
+/* v1.12：外送員模式、登入畫面 */
+body.mode-driver .tabs, body.mode-login .tabs { display: none; }
+body.mode-driver main, body.mode-login main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.drv-info { font-weight: 700; color: var(--brand-d); margin: 2px 2px 10px; }
+.drv-info small { display: block; font-weight: 600; color: var(--muted); }
+.btn.small.drv-logout { display: block; margin: 18px auto 0; }
+#switchRoleBtn { display: block; margin: 18px auto 0; }
+textarea.inp { min-height: 90px; font-size: .95rem; resize: vertical; }
+body.mode-driver .seq td.strong:nth-child(2) { font-size: 1.1rem; }
+body.mode-driver .dvbtn { width: 44px; height: 44px; }

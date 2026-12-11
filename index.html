@@ -22,6 +22,30 @@
   </header>
 
   <main>
+    <!-- 第一次使用：選身分／外送員登入 -->
+    <section id="page-login" class="page">
+      <div class="card">
+        <h2>這台裝置是？</h2>
+        <button id="roleAdmin" class="btn calc big" type="button">🏪 店內主帳號（iPad／電腦）</button>
+        <button id="roleDriver" class="btn big" type="button">🛵 外送員手機</button>
+      </div>
+      <div class="card hidden" id="driverLoginCard">
+        <h2>外送員登入</h2>
+        <p class="hint">請貼上店裡用 LINE 傳給你的「登入連結」，再按登入。外送員帳號只能在手機（Android 或 iPhone）上使用。</p>
+        <textarea id="loginLink" class="inp" rows="3" placeholder="https://…#login=…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <button id="driverLoginBtn" class="btn add big" type="button">登入</button>
+        <div id="loginMsg" class="hint"></div>
+      </div>
+    </section>
+
+    <!-- 外送員手機：只有送餐順序和 Google 路線 -->
+    <section id="page-driver" class="page">
+      <div class="drv-info" id="drvInfo"></div>
+      <div id="driverOut"></div>
+      <button id="drvRefresh" class="btn big" type="button">🔄 重新整理</button>
+      <button id="drvLogout" class="btn small danger drv-logout" type="button">登出</button>
+    </section>
+
     <!-- 訂單 -->
     <section id="page-orders" class="page active">
       <div class="row">
@@ -170,11 +194,19 @@
       <div id="settingsMsg" class="hint"></div>
 
       <div class="card">
+        <h2>外送員手機</h2>
+        <p class="hint">按下面的按鈕，用 LINE 把登入連結傳給外送員。外送員在手機的 App 選「外送員手機」、貼上連結就能登入，只會看到自己的送餐路線。</p>
+        <button class="btn big" data-share-driver="1" type="button">📤 傳送外送員 1 登入連結</button>
+        <button class="btn big" data-share-driver="2" type="button">📤 傳送外送員 2 登入連結</button>
+        <p class="hint">按「計算最佳路線」後，路線會自動傳到外送員手機。外送員手機遺失時，請在 Apps Script 執行 resetDriverTokens 換密碼。</p>
+      </div>
+      <div class="card">
         <h2>備份</h2>
         <p class="hint">客戶資料平常就存在你的 Google 試算表。這裡可以另外下載一份「這台裝置上的全部資料」（客戶、訂單、設定，不含密碼）。</p>
         <button id="exportBtn" class="btn big" type="button">⬇️ 下載備份檔</button>
         <label class="btn big filebtn">⬆️ 從備份檔還原<input id="importFile" type="file" accept=".json,application/json"></label>
       </div>
+      <button id="switchRoleBtn" class="btn small danger" type="button">登出／切換這台裝置的身分</button>
       <p class="hint center" id="versionTxt"></p>
     </section>
   </main>
