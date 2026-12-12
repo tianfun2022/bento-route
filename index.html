@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>添飯外送路線規劃</title>
-  <meta name="theme-color" content="#168790">
+  <meta name="theme-color" content="#0F767B">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -17,22 +17,39 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><img src="icons/logo.png" alt="添飯">添飯外送路線規劃</div>
-    <button id="syncBadge" class="badge" type="button">…</button>
+    <div class="topbar-inner">
+      <div class="brand"><img src="icons/logo.png" alt="添飯">添飯外送路線規劃</div>
+      <button id="syncBadge" class="badge" type="button">…</button>
+    </div>
   </header>
 
   <main>
     <!-- 第一次使用：選身分／外送員登入 -->
     <section id="page-login" class="page">
-      <div class="card">
-        <h2>這台裝置是？</h2>
-        <button id="roleAdmin" class="btn calc big" type="button">🏪 店內主帳號（iPad／電腦）</button>
-        <button id="roleDriver" class="btn big" type="button">🛵 外送員手機</button>
+      <div class="card login-card">
+        <div class="login-hero">
+          <img src="icons/logo.png" alt="添飯" class="login-logo">
+          <h2>這台裝置是？</h2>
+          <p class="hint">請選擇這台裝置的使用身分，之後隨時可在設定中切換。</p>
+        </div>
+        <div class="login-actions">
+          <button id="roleAdmin" class="btn calc big btn-ic" type="button">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 8.89l-1.05-4.37c-.22-.9-1-1.52-1.91-1.52H5.05c-.9 0-1.69.63-1.9 1.52L2.1 8.89c-.24 1.02-.02 2.06.62 2.88.08.11.19.19.28.29V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-6.94c.09-.09.2-.18.28-.28.64-.82.87-1.87.62-2.89zm-2.99-3.9l1.05 4.37c.1.42.01.84-.25 1.17-.14.18-.44.47-.94.47-.61 0-1.14-.49-1.21-1.14L16.98 5l1.93-.01zM13 5h1.96l.54 4.52c.05.39-.07.78-.33 1.07-.22.26-.54.41-.95.41-.67 0-1.22-.59-1.22-1.31V5zM8.49 9.52L9.04 5H11v4.69c0 .72-.55 1.31-1.29 1.31-.34 0-.65-.15-.89-.41-.25-.29-.37-.68-.33-1.07zm-4.45-.16L5.05 5h1.97l-.58 4.86c-.08.65-.6 1.14-1.21 1.14-.49 0-.8-.29-.93-.47-.27-.32-.36-.75-.26-1.17zM5 19v-6.03c.08.01.15.03.23.03.87 0 1.66-.36 2.24-.95.6.6 1.4.95 2.31.95.87 0 1.65-.36 2.23-.93.59.57 1.39.93 2.29.93.84 0 1.64-.35 2.24-.95.58.59 1.37.95 2.24.95.08 0 .15-.02.23-.03V19H5z"/></svg>
+            <span>店內主帳號（iPad／電腦）</span>
+          </button>
+          <button id="roleDriver" class="btn big btn-ic btn-outline-teal" type="button">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.44 9.03L15.41 5H11v2h3.59l2 2H5c-2.8 0-5 2.2-5 5s2.2 5 5 5c2.46 0 4.45-1.69 4.9-4h1.65l2.77-2.77c-.21.54-.32 1.14-.32 1.77 0 2.8 2.2 5 5 5s5-2.2 5-5c0-2.65-1.97-4.77-4.56-4.97zM7.82 15C7.4 16.15 6.28 17 5 17c-1.63 0-3-1.37-3-3s1.37-3 3-3c1.28 0 2.4.85 2.82 2H5v2h2.82zM19 17c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg>
+            <span>外送員手機</span>
+          </button>
+        </div>
       </div>
       <div class="card hidden" id="driverLoginCard">
-        <h2>外送員登入</h2>
-        <p class="hint">請貼上店裡用 LINE 傳給你的「登入連結」，再按登入。外送員帳號只能在手機（Android 或 iPhone）上使用。</p>
-        <textarea id="loginLink" class="inp" rows="3" placeholder="https://…#login=…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="card-head with-ic">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>
+          <h2>外送員登入</h2>
+        </div>
+        <p class="hint hint-box">請貼上店裡用 LINE 傳給你的「登入連結」，再按登入。外送員帳號只能在手機（Android 或 iPhone）上使用。</p>
+        <textarea id="loginLink" class="inp mono" rows="3" placeholder="https://…#login=…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
         <button id="driverLoginBtn" class="btn add big" type="button">登入</button>
         <div id="loginMsg" class="hint"></div>
       </div>
@@ -42,26 +59,35 @@
     <section id="page-driver" class="page">
       <div class="drv-info" id="drvInfo"></div>
       <div id="driverOut"></div>
-      <button id="drvRefresh" class="btn big" type="button">🔄 重新整理</button>
+      <button id="drvRefresh" class="btn big btn-ic btn-surface" type="button">
+        <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+        <span>重新整理</span>
+      </button>
       <button id="drvLogout" class="btn small danger drv-logout" type="button">登出</button>
     </section>
 
     <!-- 訂單 -->
     <section id="page-orders" class="page active">
-      <div class="row">
-        <label class="lbl" for="orderDate">送餐日期</label>
-        <input id="orderDate" type="date" class="inp">
+      <div class="row date-bar">
+        <div class="date-bar-left">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z"/></svg>
+          <label class="lbl date-lbl" for="orderDate">送餐日期</label>
+        </div>
+        <input id="orderDate" type="date" class="inp date-inp">
       </div>
 
       <div class="card">
-        <h2>新增一筆訂單</h2>
+        <div class="card-head">
+          <h2>新增一筆訂單</h2>
+          <span class="req-note">＊ 為必填欄位</span>
+        </div>
         <label class="lbl" for="oName">客戶名稱</label>
         <div class="suggest-wrap">
           <input id="oName" class="inp" autocomplete="off" placeholder="打字搜尋，或點一下看清單">
           <div id="oSuggest" class="suggest hidden"></div>
         </div>
         <label class="lbl" for="oAddr">地址</label>
-        <input id="oAddr" class="inp" autocomplete="off" placeholder="例：東勢區正一街8號">
+        <input id="oAddr" class="inp" autocomplete="off" placeholder="例：東勢區○○路1號">
         <div class="two">
           <div>
             <label class="lbl" for="oContact">聯絡人 <b class="req">＊</b></label>
@@ -69,37 +95,37 @@
           </div>
           <div>
             <label class="lbl" for="oPhone">聯絡電話 <b class="req">＊</b></label>
-            <input id="oPhone" type="tel" inputmode="tel" class="inp" autocomplete="off" placeholder="例：0912345678">
+            <input id="oPhone" type="tel" inputmode="tel" class="inp mono" autocomplete="off" placeholder="例：0912345678">
           </div>
         </div>
-        <div class="two">
-          <div>
-            <label class="lbl" for="oTime">送達時間</label>
-            <input id="oTime" type="time" class="inp">
-          </div>
-          <div class="two tight">
+
+        <div class="metrics-box">
+          <div class="metrics-grid">
             <div>
-              <label class="lbl" for="oQty">便當（顆）</label>
-              <input id="oQty" type="number" inputmode="numeric" min="1" step="1" class="inp num" placeholder="20">
+              <label class="lbl lbl-accent" for="oTime">送達時間</label>
+              <input id="oTime" type="time" class="inp mono">
+            </div>
+            <div>
+              <label class="lbl lbl-accent" for="oQty">便當（顆）</label>
+              <input id="oQty" type="number" inputmode="numeric" min="1" step="1" class="inp num mono" placeholder="20">
             </div>
             <div>
               <label class="lbl" for="oSoup">湯（份）</label>
-              <input id="oSoup" type="number" inputmode="numeric" min="0" step="1" class="inp num" value="0">
+              <input id="oSoup" type="number" inputmode="numeric" min="0" step="1" class="inp num mono" value="0">
             </div>
           </div>
         </div>
-        <div class="two">
-          <div class="two tight">
-            <div>
-              <span class="lbl">收據</span>
-              <label class="check in-grid sm"><input id="oReceipt" type="checkbox"><span>🧾 要</span></label>
-            </div>
-            <div>
-              <span class="lbl">時間固定</span>
-              <label class="check in-grid sm fix"><input id="oFixed" type="checkbox"><span>📌 固定</span></label>
-            </div>
+
+        <div class="opts-grid">
+          <div>
+            <span class="lbl">收據</span>
+            <label class="check in-grid sm"><input id="oReceipt" type="checkbox"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 3.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2v14H3v3c0 1.66 1.34 3 3 3h12c1.66 0 3-1.34 3-3V2l-1.5 1.5zM15 20H6c-.55 0-1-.45-1-1v-1h10v2zm4-1c0 .55-.45 1-1 1s-1-.45-1-1v-3H8V5h11v14zM9 7h6v2H9V7zm7 0h2v2h-2V7zm-7 3h6v2H9v-2zm7 0h2v2h-2v-2z"/></svg><span>要收據</span></label>
           </div>
           <div>
+            <span class="lbl">時間固定</span>
+            <label class="check in-grid sm fix"><input id="oFixed" type="checkbox"><svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg><span>固定</span></label>
+          </div>
+          <div class="drv-field">
             <span class="lbl">外送員</span>
             <div class="seg drv-seg" id="oDriverSeg" role="group" aria-label="外送員">
               <button class="drv-btn d1 on" data-odriver="1" type="button">外送員 1</button>
@@ -108,14 +134,18 @@
           </div>
         </div>
         <button id="addOrderBtn" class="btn add big" type="button">＋ 加入訂單</button>
-        <button id="cancelEditBtn" class="btn big hidden" type="button">取消編輯</button>
+        <button id="cancelEditBtn" class="btn big btn-surface hidden" type="button">取消編輯</button>
       </div>
 
       <div class="list-head">
         <h2 id="orderCount">今天的訂單</h2>
       </div>
       <div id="orderList"></div>
-      <button id="goRouteBtn" class="btn calc big" type="button">🧭 排出送餐路線 →</button>
+      <button id="goRouteBtn" class="btn calc big btn-ic" type="button">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.78 11.16l-1.42 1.42a7.17 7.17 0 0 1-1.37-2.22l1.88-.77c.23.57.54 1.1.91 1.57zM11 6H7l4-4 4 4h-4zm2 10v6h-2v-6c0-1.34-.53-2.55-1.39-3.44l1.42-1.42c1.21 1.24 1.97 2.94 1.97 4.86zm5-10l-4-4v3h-2v2h2v3l4-4zm-2.36 6.58l1.42 1.42c.59-.76 1.07-1.61 1.4-2.53l-1.88-.77c-.24.67-.56 1.3-.94 1.88z"/></svg>
+        <span>排出送餐路線</span>
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+      </button>
     </section>
 
     <!-- 路線 -->
@@ -125,9 +155,15 @@
         <button class="drv-btn d2" data-rdriver="2" type="button">外送員 2<small id="rDrv2Cnt"></small></button>
       </div>
       <p class="hint" id="vehHint"></p>
-      <div class="seg" role="group" aria-label="交通工具">
-        <button class="seg-btn moto" data-vehicle="moto" type="button"><span class="vi">🛵</span>機車<small id="motoCapTxt"></small></button>
-        <button class="seg-btn car" data-vehicle="car" type="button"><span class="vi">🚗</span>汽車<small id="carCapTxt"></small></button>
+      <div class="seg veh-seg" role="group" aria-label="交通工具">
+        <button class="seg-btn moto" data-vehicle="moto" type="button">
+          <span class="vi"><svg class="ic ic-veh" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.44 9.03L15.41 5H11v2h3.59l2 2H5c-2.8 0-5 2.2-5 5s2.2 5 5 5c2.46 0 4.45-1.69 4.9-4h1.65l2.77-2.77c-.21.54-.32 1.14-.32 1.77 0 2.8 2.2 5 5 5s5-2.2 5-5c0-2.65-1.97-4.77-4.56-4.97zM7.82 15C7.4 16.15 6.28 17 5 17c-1.63 0-3-1.37-3-3s1.37-3 3-3c1.28 0 2.4.85 2.82 2H5v2h2.82zM19 17c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg></span>
+          <span class="vt"><span class="vn">機車</span><small id="motoCapTxt"></small></span>
+        </button>
+        <button class="seg-btn car" data-vehicle="car" type="button">
+          <span class="vi"><svg class="ic ic-veh" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg></span>
+          <span class="vt"><span class="vn">汽車</span><small id="carCapTxt"></small></span>
+        </button>
       </div>
       <button id="calcBtn" class="btn calc big" type="button">計算最佳路線（兩位外送員）</button>
       <div id="routeOut"></div>
@@ -135,93 +171,166 @@
 
     <!-- 客戶 -->
     <section id="page-customers" class="page">
-      <input id="custSearch" class="inp" placeholder="🔍 搜尋客戶名稱或地址">
-      <button id="newCustBtn" class="btn big" type="button">＋ 新增客戶</button>
+      <div class="cust-bar">
+        <div class="search-wrap">
+          <svg class="ic search-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input id="custSearch" class="inp search-inp" placeholder="搜尋客戶名稱或地址" aria-label="搜尋客戶名稱或地址">
+        </div>
+        <button id="newCustBtn" class="btn add big btn-ic cust-add-btn" type="button">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+          <span>新增客戶</span>
+        </button>
+      </div>
       <div id="custList"></div>
     </section>
 
     <!-- 設定 -->
     <section id="page-settings" class="page">
       <div class="card">
-        <h2>店家</h2>
+        <div class="card-head with-ic">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 8.89l-1.05-4.37c-.22-.9-1-1.52-1.91-1.52H5.05c-.9 0-1.69.63-1.9 1.52L2.1 8.89c-.24 1.02-.02 2.06.62 2.88.08.11.19.19.28.29V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-6.94c.09-.09.2-.18.28-.28.64-.82.87-1.87.62-2.89zm-2.99-3.9l1.05 4.37c.1.42.01.84-.25 1.17-.14.18-.44.47-.94.47-.61 0-1.14-.49-1.21-1.14L16.98 5l1.93-.01zM13 5h1.96l.54 4.52c.05.39-.07.78-.33 1.07-.22.26-.54.41-.95.41-.67 0-1.22-.59-1.22-1.31V5zM8.49 9.52L9.04 5H11v4.69c0 .72-.55 1.31-1.29 1.31-.34 0-.65-.15-.89-.41-.25-.29-.37-.68-.33-1.07zm-4.45-.16L5.05 5h1.97l-.58 4.86c-.08.65-.6 1.14-1.21 1.14-.49 0-.8-.29-.93-.47-.27-.32-.36-.75-.26-1.17zM5 19v-6.03c.08.01.15.03.23.03.87 0 1.66-.36 2.24-.95.6.6 1.4.95 2.31.95.87 0 1.65-.36 2.23-.93.59.57 1.39.93 2.29.93.84 0 1.64-.35 2.24-.95.58.59 1.37.95 2.24.95.08 0 .15-.02.23-.03V19H5z"/></svg>
+          <h2>店家</h2>
+        </div>
         <label class="lbl" for="sShopName">店名</label>
         <input id="sShopName" class="inp">
         <label class="lbl" for="sShopAddr">出發地址</label>
         <input id="sShopAddr" class="inp">
         <div id="sShopGeo" class="hint"></div>
       </div>
-      <div class="card">
-        <h2>時間</h2>
-        <div class="two">
-          <div><label class="lbl" for="sDwell">每站停留（分鐘）</label><input id="sDwell" type="number" inputmode="decimal" min="0" step="0.5" class="inp"></div>
-          <div><label class="lbl" for="sPrep">出發準備（分鐘）</label><input id="sPrep" type="number" inputmode="numeric" min="0" class="inp"></div>
-        </div>
-        <div class="two">
-          <div><label class="lbl" for="sMoto">機車時間係數</label><input id="sMoto" type="number" inputmode="decimal" step="0.05" min="0.3" max="1.5" class="inp"></div>
-          <div><label class="lbl" for="sSpeed">離線估算車速（汽車 km/h）</label><input id="sSpeed" type="number" inputmode="numeric" min="10" max="90" class="inp"></div>
-        </div>
-        <div class="two">
-          <div><label class="lbl" for="sLead">平常提早幾分送到</label><input id="sLead" type="number" inputmode="numeric" min="0" class="inp"></div>
-          <div><label class="lbl" for="sEarly">客人最多可接受提早（分）</label><input id="sEarly" type="number" inputmode="numeric" min="0" class="inp"></div>
-        </div>
-        <p class="hint">客人指定時間前 15 分鐘到指定時間之間送到，都算準時。平常盡量提早 10 分左右送到；只有在能讓後面的客人不遲到時，才會用到 15 分鐘的空間。出門時間一律取整 10 分。</p>
-        <p class="hint">送完一站後若離下一單還有空檔，系統會比較「回店整備」和「在附近等、多送幾單」，挑整體比較準時的做法。</p>
-        <p class="hint">機車時間＝汽車時間 × 係數（0.85 代表機車比汽車快約 15%）。誤差容許：15 分鐘。</p>
-      </div>
-      <div class="card">
-        <h2>載量</h2>
-        <div class="two">
-          <div><label class="lbl" for="sMotoCap">機車一趟最多（顆）</label><input id="sMotoCap" type="number" inputmode="numeric" min="1" class="inp"></div>
-          <div><label class="lbl" for="sCarCap">汽車一趟最多（顆）</label><input id="sCarCap" type="number" inputmode="numeric" min="1" class="inp"></div>
-        </div>
-        <label class="lbl" for="sSoupF">湯 1 份佔幾顆便當的空間</label>
-        <input id="sSoupF" type="number" inputmode="decimal" min="0" step="0.01" class="inp">
-        <p class="hint">預設 0.67（三分之二）：30 份湯約等於 20 顆便當。</p>
-        <label class="lbl" for="sReload">回店補貨時間（分鐘）</label>
-        <input id="sReload" type="number" inputmode="numeric" min="0" class="inp">
-        <p class="hint">一趟裝不下時，系統會自動安排中途回店補貨再出發，並把來回時間算進去。</p>
-      </div>
-      <div class="card">
-        <h2>連線到 Google 試算表</h2>
-        <label class="lbl" for="sApi">Apps Script 網址</label>
-        <input id="sApi" class="inp" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
-        <label class="lbl" for="sToken">通關密碼</label>
-        <input id="sToken" class="inp" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <p class="hint">密碼大小寫有分別（A 和 a 不一樣），請照試算表「設定」分頁 B1 一模一樣輸入。</p>
-        <p class="hint">網址和密碼只存在這台裝置上，不會出現在公開的程式碼裡。</p>
-      </div>
-      <button id="saveSettingsBtn" class="btn calc big" type="button">儲存設定並測試連線</button>
-      <div id="settingsMsg" class="hint"></div>
 
       <div class="card">
-        <h2>外送員手機</h2>
+        <div class="card-head with-ic">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+          <h2>時間</h2>
+        </div>
+        <div class="two">
+          <div><label class="lbl" for="sDwell">每站停留（分鐘）</label><input id="sDwell" type="number" inputmode="decimal" min="0" step="0.5" class="inp mono"></div>
+          <div><label class="lbl" for="sPrep">出發準備（分鐘）</label><input id="sPrep" type="number" inputmode="numeric" min="0" class="inp mono"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl" for="sMoto">機車時間係數</label><input id="sMoto" type="number" inputmode="decimal" step="0.05" min="0.3" max="1.5" class="inp mono"></div>
+          <div><label class="lbl" for="sSpeed">離線估算車速（汽車 km/h）</label><input id="sSpeed" type="number" inputmode="numeric" min="10" max="90" class="inp mono"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl" for="sLead">平常提早幾分送到</label><input id="sLead" type="number" inputmode="numeric" min="0" class="inp mono"></div>
+          <div><label class="lbl" for="sEarly">客人最多可接受提早（分）</label><input id="sEarly" type="number" inputmode="numeric" min="0" class="inp mono"></div>
+        </div>
+        <div class="hint-box">
+          <p class="hint">客人指定時間前 15 分鐘到指定時間之間送到，都算準時。平常盡量提早 10 分左右送到；只有在能讓後面的客人不遲到時，才會用到 15 分鐘的空間。出門時間一律取整 10 分。</p>
+          <p class="hint">送完一站後若離下一單還有空檔，系統會比較「回店整備」和「在附近等、多送幾單」，挑整體比較準時的做法。</p>
+          <p class="hint">機車時間＝汽車時間 × 係數（0.85 代表機車比汽車快約 15%）。誤差容許：15 分鐘。</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head with-ic">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z"/></svg>
+          <h2>載量</h2>
+        </div>
+        <div class="two">
+          <div><label class="lbl" for="sMotoCap">機車一趟最多（顆）</label><input id="sMotoCap" type="number" inputmode="numeric" min="1" class="inp mono"></div>
+          <div><label class="lbl" for="sCarCap">汽車一趟最多（顆）</label><input id="sCarCap" type="number" inputmode="numeric" min="1" class="inp mono"></div>
+        </div>
+        <div class="two">
+          <div><label class="lbl" for="sSoupF">湯 1 份佔幾顆便當的空間</label><input id="sSoupF" type="number" inputmode="decimal" min="0" step="0.01" class="inp mono"></div>
+          <div><label class="lbl" for="sReload">回店補貨時間（分鐘）</label><input id="sReload" type="number" inputmode="numeric" min="0" class="inp mono"></div>
+        </div>
+        <div class="hint-box">
+          <p class="hint">預設 0.67（三分之二）：30 份湯約等於 20 顆便當。</p>
+          <p class="hint">一趟裝不下時，系統會自動安排中途回店補貨再出發，並把來回時間算進去。</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head with-ic">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM19 18H6c-2.21 0-4-1.79-4-4s1.79-4 4-4h.71C7.37 7.69 9.48 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3s-1.34 3-3 3z"/></svg>
+          <h2>連線到 Google 試算表</h2>
+        </div>
+        <label class="lbl" for="sApi">Apps Script 網址</label>
+        <input id="sApi" class="inp mono" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+        <label class="lbl" for="sToken">通關密碼</label>
+        <input id="sToken" class="inp mono" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div class="hint-box">
+          <p class="hint">密碼大小寫有分別（A 和 a 不一樣），請照試算表「設定」分頁 B1 一模一樣輸入。</p>
+          <p class="hint">網址和密碼只存在這台裝置上，不會出現在公開的程式碼裡。</p>
+        </div>
+        <button id="saveSettingsBtn" class="btn calc big btn-ic" type="button">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
+          <span>儲存設定並測試連線</span>
+        </button>
+        <div id="settingsMsg" class="hint"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head with-ic">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg>
+          <h2>外送員手機</h2>
+        </div>
         <p class="hint">按下面的按鈕，用 LINE 把登入連結傳給外送員。外送員在手機的 App 選「外送員手機」、貼上連結就能登入，只會看到自己的送餐路線。</p>
-        <button class="btn big" data-share-driver="1" type="button">📤 傳送外送員 1 登入連結</button>
-        <button class="btn big" data-share-driver="2" type="button">📤 傳送外送員 2 登入連結</button>
+        <div class="btn-pair">
+          <button class="btn big btn-ic btn-surface" data-share-driver="1" type="button">
+            <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+            <span>傳送外送員 1 登入連結</span>
+          </button>
+          <button class="btn big btn-ic btn-surface" data-share-driver="2" type="button">
+            <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+            <span>傳送外送員 2 登入連結</span>
+          </button>
+        </div>
         <p class="hint">按「計算最佳路線」後，路線會自動傳到外送員手機。外送員手機遺失時，請在 Apps Script 執行 resetDriverTokens 換密碼。</p>
       </div>
+
       <div class="card">
-        <h2>備份</h2>
+        <div class="card-head with-ic">
+          <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
+          <h2>備份</h2>
+        </div>
         <p class="hint">客戶資料平常就存在你的 Google 試算表。這裡可以另外下載一份「這台裝置上的全部資料」（客戶、訂單、設定，不含密碼）。</p>
-        <button id="exportBtn" class="btn big" type="button">⬇️ 下載備份檔</button>
-        <label class="btn big filebtn">⬆️ 從備份檔還原<input id="importFile" type="file" accept=".json,application/json"></label>
+        <div class="btn-pair">
+          <button id="exportBtn" class="btn big btn-ic btn-surface" type="button">
+            <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+            <span>下載備份檔</span>
+          </button>
+          <label class="btn big btn-ic btn-surface filebtn">
+            <svg class="ic ic-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+            <span>從備份檔還原</span>
+            <input id="importFile" type="file" accept=".json,application/json">
+          </label>
+        </div>
       </div>
+
       <button id="switchRoleBtn" class="btn small danger" type="button">登出／切換這台裝置的身分</button>
-      <p class="hint center" id="versionTxt"></p>
+      <p class="hint center mono" id="versionTxt"></p>
     </section>
   </main>
 
-  <nav class="tabs">
-    <button class="tab active" data-page="orders" type="button"><span>📝</span>訂單</button>
-    <button class="tab" data-page="route" type="button"><span>🗺️</span>路線</button>
-    <button class="tab" data-page="customers" type="button"><span>👥</span>客戶</button>
-    <button class="tab" data-page="settings" type="button"><span>⚙️</span>設定</button>
+  <nav class="tabs" aria-label="主要功能導覽">
+    <div class="tabs-inner">
+      <button class="tab active" data-page="orders" type="button">
+        <span class="tab-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 3.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2v14H3v3c0 1.66 1.34 3 3 3h12c1.66 0 3-1.34 3-3V2l-1.5 1.5zM15 20H6c-.55 0-1-.45-1-1v-1h10v2zm4-1c0 .55-.45 1-1 1s-1-.45-1-1v-3H8V5h11v14zM9 7h6v2H9V7zm7 0h2v2h-2V7zm-7 3h6v2H9v-2zm7 0h2v2h-2v-2z"/></svg></span>
+        <span class="tab-lbl">訂單</span>
+      </button>
+      <button class="tab" data-page="route" type="button">
+        <span class="tab-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg></span>
+        <span class="tab-lbl">路線</span>
+      </button>
+      <button class="tab" data-page="customers" type="button">
+        <span class="tab-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg></span>
+        <span class="tab-lbl">客戶</span>
+      </button>
+      <button class="tab" data-page="settings" type="button">
+        <span class="tab-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></span>
+        <span class="tab-lbl">設定</span>
+      </button>
+    </div>
   </nav>
 
   <!-- 客戶編輯視窗 -->
   <dialog id="custDlg">
     <form method="dialog" id="custForm">
-      <h2 id="custDlgTitle">編輯客戶</h2>
+      <div class="card-head">
+        <h2 id="custDlgTitle">編輯客戶</h2>
+      </div>
       <label class="lbl" for="cName">名稱</label>
       <input id="cName" class="inp" required>
       <label class="lbl" for="cAddr">地址</label>
@@ -229,9 +338,11 @@
       <label class="lbl" for="cNote">備註（例：放警衛室、電話）</label>
       <input id="cNote" class="inp">
       <div id="cGeo" class="hint"></div>
-      <button id="cSave" class="btn add big" value="save" type="submit">儲存</button>
-      <button id="cDelete" class="btn danger big" value="delete" type="submit">刪除這位客戶</button>
-      <button class="btn big" value="cancel" type="submit" formnovalidate>取消</button>
+      <div class="dlg-actions">
+        <button id="cSave" class="btn add big" value="save" type="submit">儲存</button>
+        <button id="cDelete" class="btn danger big" value="delete" type="submit">刪除這位客戶</button>
+        <button class="btn big btn-surface" value="cancel" type="submit" formnovalidate>取消</button>
+      </div>
     </form>
   </dialog>
 

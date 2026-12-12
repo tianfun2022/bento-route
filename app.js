@@ -1,7 +1,7 @@
 /* 添飯外送路線 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.12（2026-12）';
+const VERSION = 'v1.13（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -758,7 +758,7 @@ function renderRoute(r, opt = {}) {
         <td class="strong">${esc(s.name)}${s.fixed ? '<span class="fixtag">📌固定</span>' : ''}${s.receipt ? ' 🧾' : ''}</td>
         <td class="r">${esc(s.qty || '')}${s.soup ? `/${esc(s.soup)}` : ''}</td>
         <td class="r">${esc(s.time)}</td><td class="r strong">${fmt(tl.arrive[vi])}</td>
-        <td class="r ${late ? 'diff-late' : 'diff-ok'}">${fmtDiff(tl.diff[vi])}</td>
+        <td class="r ${late ? 'diff-late' : 'diff-ok'}"><span class="diff-pill">${fmtDiff(tl.diff[vi])}</span></td>
         <td class="dv"><button type="button" class="dvbtn${done ? ' on' : ''}" data-deliver="${esc(s.id)}" aria-label="已送達">${done ? '✓' : ''}</button>${done && live.deliveredAt ? `<span class="dvt">${fmt(new Date(live.deliveredAt).getHours() * 60 + new Date(live.deliveredAt).getMinutes())}</span>` : ''}</td></tr>`;
       if (s.phone || s.contact) html += `<tr class="sub${bad ? ' bad' : ''}${done ? ' done' : ''}"><td></td><td colspan="6">${s.phone ? `<a class="tel-s" href="tel:${esc(s.phone.replace(/[^0-9+#]/g, ''))}">📞 ${esc(s.contact || '')}　${esc(s.phone)}</a>` : `👤 ${esc(s.contact)}`}</td></tr>`;
     });
@@ -805,7 +805,7 @@ function renderRoute(r, opt = {}) {
   // 4. 整條路線丟進 Google 地圖
   const segs = routeUrls(r, numOf);
   html += `<h3 class="sec">點擊確認 Google 路線</h3>`;
-  html += segs.map((s) => `<a class="btn big navbtn maptrip" href="${esc(s.url)}" target="_blank" rel="noopener">🗺️ 第${zhNum(s.trip)}趟${s.part ? `（第 ${s.part} 段）` : ''}：${s.names.map(esc).join(' → ')}（共 ${s.names.length} 站）</a>`).join('');
+  html += segs.map((s) => `<a class="btn big navbtn maptrip" href="${esc(s.url)}" target="_blank" rel="noopener"><span class="maptrip-txt"><svg class="ic maptrip-map" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg><span>第${zhNum(s.trip)}趟${s.part ? `（第 ${s.part} 段）` : ''}：${s.names.map(esc).join(' → ')}（共 ${s.names.length} 站）</span></span><svg class="ic maptrip-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg></a>`).join('');
   if (segs.some((s) => s.part)) html += `<p class="hint">Google 地圖在手機上一次最多只能帶 4 站，站數多的那一趟會分段，送完一段再按下一段。</p>`;
 
   if (!D) html += `<p class="hint center">計算時間：${r.date} ${pad(calcAt.getHours())}:${pad(calcAt.getMinutes())}　訂單有變動請重新計算</p>`;
