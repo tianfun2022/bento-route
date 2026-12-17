@@ -1,7 +1,7 @@
 /* 添飯預訂＋外送工具 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.14.3（2026-12）';
+const VERSION = 'v1.14.4（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -9,7 +9,7 @@ const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道�
 // 第 11 項「排骨飯」敬請期待，不列入點選清單；主菜共 12 款（含菜飯、雙拼）
 const PREORDER_MENU = [
   { no: 1, name: '秘醬排骨', kind: 'bento', bentoPrice: 100, simplePrice: 85, canDouble: true },
-  { no: 2, name: '香炸魚排', kind: 'bento', bentoPrice: 100, simplePrice: 85, canDouble: true },
+  { no: 2, name: '香炸魚排', kind: 'bento', bentoPrice: 110, simplePrice: 95, canDouble: true },
   { no: 3, name: '蒜泥白肉', kind: 'bento', bentoPrice: 100, simplePrice: 85, canDouble: true },
   { no: 4, name: '梅干肉丸', kind: 'bento', bentoPrice: 100, simplePrice: 85, canDouble: true },
   { no: 5, name: '老家控肉', kind: 'bento', bentoPrice: 100, simplePrice: 85, canDouble: true },
@@ -25,7 +25,7 @@ const PREORDER_MENU = [
   { name: '時令湯品', kind: 'addon', group: 'basic', price: 25 },
   // 單點主菜（加點區，不算進便當盒數）
   { name: '單點秘醬排骨（1份）', short: '秘醬排骨 1份', kind: 'addon', group: 'single', price: 60 },
-  { name: '單點香炸魚排（1片）', short: '香炸魚排 1片', kind: 'addon', group: 'single', price: 60 },
+  { name: '單點香炸魚排（2片）', short: '香炸魚排 2片', kind: 'addon', group: 'single', price: 80 },
   { name: '單點蒜泥白肉（1份）', short: '蒜泥白肉 1份', kind: 'addon', group: 'single', price: 60 },
   { name: '單點梅干肉丸（3顆）', short: '梅干肉丸 3顆', kind: 'addon', group: 'single', price: 60 },
   { name: '單點老家控肉（1份）', short: '老家控肉 1份', kind: 'addon', group: 'single', price: 60 },
