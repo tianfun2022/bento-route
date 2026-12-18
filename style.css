@@ -1892,41 +1892,41 @@ body.mode-preorder main { padding-bottom: calc(28px + env(safe-area-inset-bottom
   padding: 10px 10px 12px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 32px;
   line-height: 1.4;
 }
 
 /* 預覽視窗與 @media print 共用的盤點單排版（純黑白） */
 .rcpt { width: 100%; color: #000; }
-.rcpt-banner { text-align: center; font-size: 18px; font-weight: 900; border: 2px solid #000; padding: 3px 4px; margin-bottom: 6px; letter-spacing: 1px; }
+.rcpt-banner { text-align: center; font-size: 36px; font-weight: 900; border: 2px solid #000; padding: 3px 4px; margin-bottom: 6px; letter-spacing: 1px; word-break: break-word; overflow-wrap: anywhere; }
 .rcpt-head { text-align: center; border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 6px 0; margin-bottom: 7px; }
-.rcpt-title { font-size: 20px; font-weight: 900; letter-spacing: 1px; }
-.rcpt-sub { font-size: 23px; font-weight: 900; margin-top: 3px; line-height: 1.25; }
-.rcpt-dt-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 26px; font-weight: 900; line-height: 1.2; margin: 5px 0 3px; }
-.rcpt-dt-row > span { white-space: nowrap; }
+.rcpt-title { font-size: 40px; font-weight: 900; letter-spacing: 1px; word-break: break-word; overflow-wrap: anywhere; }
+.rcpt-sub { font-size: 46px; font-weight: 900; margin-top: 3px; line-height: 1.25; word-break: break-word; overflow-wrap: anywhere; }
+.rcpt-dt-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; font-size: 52px; font-weight: 900; line-height: 1.2; margin: 5px 0 3px; }
+.rcpt-dt-row > span { white-space: nowrap; max-width: 100%; }
 .rcpt-mode-row { margin: 3px 0 5px; }
-.rcpt-mode { display: inline-block; background: #000; color: #fff; padding: 2px 10px; font-size: 20px; font-weight: 900; border-radius: 3px; line-height: 1.2; flex-shrink: 0; }
+.rcpt-mode { display: inline-block; background: #000; color: #fff; padding: 2px 10px; font-size: 40px; font-weight: 900; border-radius: 3px; line-height: 1.2; flex-shrink: 0; }
 .rcpt-hr { border: 0; border-top: 1.5px dashed #000; margin: 7px 0; }
-.rcpt-cust-line { font-size: 17px; font-weight: 800; line-height: 1.4; margin: 2px 0; word-break: break-word; overflow-wrap: anywhere; }
-.rcpt-addr { font-size: 15px; font-weight: 700; line-height: 1.4; margin-top: 3px; word-break: break-word; overflow-wrap: anywhere; }
+.rcpt-cust-line { font-size: 34px; font-weight: 800; line-height: 1.4; margin: 2px 0; word-break: break-word; overflow-wrap: anywhere; }
+.rcpt-addr { font-size: 30px; font-weight: 700; line-height: 1.4; margin-top: 3px; word-break: break-word; overflow-wrap: anywhere; }
 .rcpt-items-grid { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-.rcpt-grid-cell { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 16px; font-weight: 800; line-height: 1.35; padding: 4px 2px; min-width: 0; }
+.rcpt-grid-cell { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 32px; font-weight: 800; line-height: 1.35; padding: 4px 2px; min-width: 0; }
 .rcpt-col-l { padding-right: 7px; }
 .rcpt-col-r { border-left: 1.5px solid #000; padding-left: 7px; padding-right: 4px; }
 .rcpt-item-wide { grid-column: 1 / -1; padding: 4px 4px 4px 2px; }
 .rcpt-item-name { flex: 1; min-width: 0; word-break: break-word; overflow-wrap: anywhere; }
-.rcpt-item-qty { flex-shrink: 0; white-space: nowrap; font-size: 18px; font-weight: 900; }
-.rcpt-sec-lbl { font-size: 15px; font-weight: 800; margin: 5px 0 3px; }
-.rcpt-note-box { border: 2px solid #000; padding: 6px 8px; margin: 8px 0; font-size: 17px; font-weight: 800; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; }
-.rcpt-note-title { font-size: 16px; font-weight: 900; margin-bottom: 2px; }
-.rcpt-note-empty { font-size: 15px; font-weight: 700; margin: 6px 0; }
-.rcpt-sched-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 15px; font-weight: 700; padding: 3px 0; border-bottom: 1px dotted #888; }
+.rcpt-item-qty { flex-shrink: 0; white-space: nowrap; font-size: 36px; font-weight: 900; }
+.rcpt-sec-lbl { font-size: 30px; font-weight: 800; margin: 5px 0 3px; }
+.rcpt-note-box { border: 2px solid #000; padding: 6px 8px; margin: 8px 0; font-size: 34px; font-weight: 800; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; }
+.rcpt-note-title { font-size: 32px; font-weight: 900; margin-bottom: 2px; }
+.rcpt-note-empty { font-size: 30px; font-weight: 700; margin: 6px 0; }
+.rcpt-sched-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 30px; font-weight: 700; padding: 3px 0; border-bottom: 1px dotted #888; }
 .rcpt-sched-row > span { flex-shrink: 0; white-space: nowrap; }
 .rcpt-sched-row > .rcpt-sched-name { flex: 1; min-width: 0; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
-.rcpt-total-row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 23px; font-weight: 900; border-top: 2.5px solid #000; padding: 8px 3px 4px; margin-top: 8px; }
+.rcpt-total-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 46px; font-weight: 900; border-top: 2.5px solid #000; padding: 8px 3px 4px; margin-top: 8px; }
 .rcpt-total-val { white-space: nowrap; }
-.rcpt-summary-total { font-size: 20px; font-weight: 900; text-align: center; border-top: 2.5px solid #000; padding: 8px 2px 4px; margin-top: 8px; line-height: 1.35; word-break: break-word; overflow-wrap: anywhere; }
-.rcpt-foot { text-align: center; font-size: 13px; font-weight: 700; margin-top: 6px; padding-top: 6px; border-top: 2px solid #000; }
+.rcpt-summary-total { font-size: 40px; font-weight: 900; text-align: center; border-top: 2.5px solid #000; padding: 8px 2px 4px; margin-top: 8px; line-height: 1.35; word-break: break-word; overflow-wrap: anywhere; }
+.rcpt-foot { text-align: center; font-size: 26px; font-weight: 700; margin-top: 6px; padding-top: 6px; border-top: 2px solid #000; word-break: break-word; overflow-wrap: anywhere; }
 
 .print-area { display: none; }
 
@@ -1947,25 +1947,25 @@ body.mode-preorder main { padding-bottom: calc(28px + env(safe-area-inset-bottom
     padding: 0;
     color: #000 !important;
     background: #fff !important;
-    font-size: 14px;
+    font-size: 28px;
   }
-  #printArea .rcpt-banner { font-size: 16px; }
-  #printArea .rcpt-title { font-size: 18px; }
-  #printArea .rcpt-sub { font-size: 20px; }
-  #printArea .rcpt-dt-row { font-size: 23px; }
-  #printArea .rcpt-mode { font-size: 18px; }
-  #printArea .rcpt-cust-line { font-size: 15px; }
-  #printArea .rcpt-addr { font-size: 13px; }
-  #printArea .rcpt-grid-cell { font-size: 14px; }
-  #printArea .rcpt-item-qty { font-size: 15px; }
-  #printArea .rcpt-sec-lbl { font-size: 13px; }
-  #printArea .rcpt-note-box { font-size: 15px; }
-  #printArea .rcpt-note-title { font-size: 14px; }
-  #printArea .rcpt-note-empty { font-size: 13px; }
-  #printArea .rcpt-sched-row { font-size: 13px; }
-  #printArea .rcpt-total-row { font-size: 21px; }
-  #printArea .rcpt-summary-total { font-size: 17px; }
-  #printArea .rcpt-foot { font-size: 12px; }
+  #printArea .rcpt-banner { font-size: 32px; }
+  #printArea .rcpt-title { font-size: 36px; }
+  #printArea .rcpt-sub { font-size: 40px; }
+  #printArea .rcpt-dt-row { font-size: 46px; }
+  #printArea .rcpt-mode { font-size: 36px; }
+  #printArea .rcpt-cust-line { font-size: 30px; }
+  #printArea .rcpt-addr { font-size: 26px; }
+  #printArea .rcpt-grid-cell { font-size: 28px; }
+  #printArea .rcpt-item-qty { font-size: 30px; }
+  #printArea .rcpt-sec-lbl { font-size: 26px; }
+  #printArea .rcpt-note-box { font-size: 30px; }
+  #printArea .rcpt-note-title { font-size: 28px; }
+  #printArea .rcpt-note-empty { font-size: 26px; }
+  #printArea .rcpt-sched-row { font-size: 26px; }
+  #printArea .rcpt-total-row { font-size: 42px; }
+  #printArea .rcpt-summary-total { font-size: 34px; }
+  #printArea .rcpt-foot { font-size: 24px; }
   .rcpt-mode {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

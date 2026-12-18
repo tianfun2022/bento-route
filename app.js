@@ -1,7 +1,7 @@
 /* 添飯預訂＋外送工具 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.14.4（2026-12）';
+const VERSION = 'v1.14.5（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -1698,38 +1698,38 @@ function renderReceiptItemsGrid(entries, { singleWide = false } = {}) {
 const RECEIPT_STYLE = `
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:576px;box-sizing:border-box;margin:0}
-body{background:#fff;color:#000;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;width:576px;box-sizing:border-box;margin:0;padding:8px 8px;font-size:22px;line-height:1.4}
+body{background:#fff;color:#000;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;width:576px;box-sizing:border-box;margin:0;padding:8px 8px;font-size:44px;line-height:1.4}
 .rcpt{width:100%;color:#000}
-.rcpt-banner{text-align:center;font-size:26px;font-weight:900;border:2.5px solid #000;padding:4px 6px;margin-bottom:8px;letter-spacing:1px}
+.rcpt-banner{text-align:center;font-size:52px;font-weight:900;border:2.5px solid #000;padding:4px 6px;margin-bottom:8px;letter-spacing:1px;word-break:break-word;overflow-wrap:anywhere}
 .rcpt-head{text-align:center;border-top:2.5px solid #000;border-bottom:2.5px solid #000;padding:7px 0;margin-bottom:8px}
-.rcpt-title{font-size:28px;font-weight:900;letter-spacing:1px}
-.rcpt-sub{font-size:32px;font-weight:900;margin-top:4px;line-height:1.25}
-.rcpt-dt-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:36px;font-weight:900;line-height:1.2;margin:6px 0 4px}
-.rcpt-dt-row>span{white-space:nowrap}
+.rcpt-title{font-size:56px;font-weight:900;letter-spacing:1px;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-sub{font-size:64px;font-weight:900;margin-top:4px;line-height:1.25;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-dt-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 8px;font-size:72px;font-weight:900;line-height:1.2;margin:6px 0 4px}
+.rcpt-dt-row>span{white-space:nowrap;max-width:100%}
 .rcpt-mode-row{margin:4px 0 6px}
-.rcpt-mode{display:inline-block;background:#000;color:#fff;padding:3px 14px;font-size:28px;font-weight:900;border-radius:4px;line-height:1.2}
+.rcpt-mode{display:inline-block;background:#000;color:#fff;padding:3px 14px;font-size:56px;font-weight:900;border-radius:4px;line-height:1.2}
 .rcpt-hr{border:0;border-top:1.5px dashed #000;margin:8px 0}
 .rcpt-hr-solid{border:0;border-top:2.5px solid #000;margin:8px 0}
-.rcpt-cust-line{font-size:23px;font-weight:800;line-height:1.4;margin:3px 0;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-addr{font-size:20px;font-weight:700;line-height:1.4;margin-top:4px;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-cust-line{font-size:46px;font-weight:800;line-height:1.4;margin:3px 0;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-addr{font-size:40px;font-weight:700;line-height:1.4;margin-top:4px;word-break:break-word;overflow-wrap:anywhere}
 .rcpt-items-grid{display:grid;grid-template-columns:1fr 1fr;width:100%}
-.rcpt-grid-cell{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:23px;font-weight:800;line-height:1.35;padding:6px 2px;min-width:0}
+.rcpt-grid-cell{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:46px;font-weight:800;line-height:1.35;padding:6px 2px;min-width:0}
 .rcpt-col-l{padding-right:10px}
 .rcpt-col-r{border-left:1.5px solid #000;padding-left:10px;padding-right:6px}
 .rcpt-item-wide{grid-column:1 / -1;padding:6px 6px 6px 2px}
 .rcpt-item-name{flex:1;min-width:0;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-item-qty{flex-shrink:0;white-space:nowrap;font-size:25px;font-weight:900}
-.rcpt-sec-lbl{font-size:21px;font-weight:800;margin:6px 0 4px}
-.rcpt-note-box{border:2.5px solid #000;padding:8px 10px;margin:10px 0;font-size:24px;font-weight:800;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-note-title{font-size:23px;font-weight:900;margin-bottom:4px}
-.rcpt-note-empty{font-size:21px;font-weight:700;margin:8px 0}
-.rcpt-sched-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:21px;font-weight:700;padding:4px 0;border-bottom:1px dotted #999}
+.rcpt-item-qty{flex-shrink:0;white-space:nowrap;font-size:50px;font-weight:900}
+.rcpt-sec-lbl{font-size:42px;font-weight:800;margin:6px 0 4px}
+.rcpt-note-box{border:2.5px solid #000;padding:8px 10px;margin:10px 0;font-size:48px;font-weight:800;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-note-title{font-size:46px;font-weight:900;margin-bottom:4px}
+.rcpt-note-empty{font-size:42px;font-weight:700;margin:8px 0}
+.rcpt-sched-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:42px;font-weight:700;padding:4px 0;border-bottom:1px dotted #999}
 .rcpt-sched-row>span{flex-shrink:0;white-space:nowrap}
 .rcpt-sched-row>.rcpt-sched-name{flex:1;min-width:0;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-total-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:32px;font-weight:900;border-top:3px solid #000;padding:10px 4px 6px;margin-top:10px}
+.rcpt-total-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;font-size:64px;font-weight:900;border-top:3px solid #000;padding:10px 4px 6px;margin-top:10px}
 .rcpt-total-val{white-space:nowrap}
-.rcpt-summary-total{font-size:28px;font-weight:900;text-align:center;border-top:3px solid #000;padding:10px 2px 6px;margin-top:10px;line-height:1.35;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-foot{text-align:center;font-size:18px;font-weight:700;margin-top:8px;padding-top:7px;border-top:2px solid #000}
+.rcpt-summary-total{font-size:56px;font-weight:900;text-align:center;border-top:3px solid #000;padding:10px 2px 6px;margin-top:10px;line-height:1.35;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-foot{text-align:center;font-size:36px;font-weight:700;margin-top:8px;padding-top:7px;border-top:2px solid #000;word-break:break-word;overflow-wrap:anywhere}
 `;
 
 function wrapReceiptDoc(bodyHtml, title) {
