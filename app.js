@@ -1,7 +1,7 @@
 /* 添飯預訂＋外送工具 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.14.5（2026-12）';
+const VERSION = 'v1.15.0（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -67,6 +67,7 @@ let mainTab = store.get('mainTab', 'delivery') === 'preorder' ? 'preorder' : 'de
 let lastDeliveryPage = 'orders';
 let lastRoute = store.get('lastRoute', null);
 let driverRoute = store.get('driverRoute', null);   // 外送員手機：店裡發佈的路線 {date, data, updatedAt}
+let addrGeoCache = store.get('addrGeoCache', {});   // 預訂單自訂地址的本機定位快取 { [norm(addr)]: {lat,lng,geo,address} }
 if (!settings.role && settings.apiUrl && settings.token) settings.role = 'admin'; // v1.11 以前裝好的裝置＝主帳號
 const isDriver = () => settings.role === 'driver';
 const isPhone = () => { const ua = navigator.userAgent; return /iPhone|iPod/.test(ua) || (/Android/.test(ua) && /Mobile/.test(ua)); };
@@ -74,7 +75,7 @@ const isPhone = () => { const ua = navigator.userAgent; return /iPhone|iPod/.tes
 function saveAll() {
   store.set('settings', settings); store.set('customers', customers); store.set('outbox', outbox); store.set('orderOutbox', orderOutbox);
   store.set('orders', ordersByDate); store.set('preorders', preordersByDate); store.set('preorderOutbox', preorderOutbox);
-  store.set('lastRoute', lastRoute); store.set('driverRoute', driverRoute);
+  store.set('lastRoute', lastRoute); store.set('driverRoute', driverRoute); store.set('addrGeoCache', addrGeoCache);
 }
 
 /* ================= 小工具 ================= */
@@ -146,6 +147,8 @@ async function sync({ quiet = true } = {}) {
     await syncOrders();
     // 3.5) 預訂單：上傳這台裝置新增/修改/刪除的，再抓最近 60 天（含未來）的預訂單
     await syncPreorders();
+    // 3.6) 預訂單與客戶名單不同的自訂地址，另外定位（不動客戶名單）
+    await geocodePendingPreorderAddresses();
     // 4) 店家地址沒精準定位過就定位一次
     if (settings.shopGeoFor !== settings.shopAddress) await geocodeShop();
     saveAll(); renderAll(); renderRouteView();
@@ -233,6 +236,35 @@ async function geocodeShop() {
   } catch (e) { settings.shopGeoText = '店家地址定位失敗：' + e.message; return null; }
 }
 
+async function geocodePendingPreorderAddresses() {
+  if (!apiReady() || !online()) return;
+  const seen = new Set();
+  const todo = [];
+  Object.values(ordersByDate).forEach((list) => {
+    (list || []).forEach((o) => {
+      if (!o || o.deleted || !String(o.id || '').startsWith('po-')) return;
+      const v = orderView(o);
+      const addr = String(v.address || '').trim();
+      if (!addr || v.lat != null) return;
+      const key = norm(addr);
+      if (seen.has(key)) return;
+      seen.add(key);
+      todo.push({ addr, key });
+    });
+  });
+  let updated = false;
+  for (const item of todo) {
+    try {
+      const g = await api('geocode', { address: item.addr });
+      if (g && g.lat != null && g.lng != null) {
+        addrGeoCache[item.key] = { lat: Number(g.lat), lng: Number(g.lng), geo: g.formatted || '', address: item.addr };
+        updated = true;
+      }
+    } catch (e) { /* 單筆預訂單地址定位失敗不影響同步 */ }
+  }
+  if (updated) saveAll();
+}
+
 function updateBadge() {
   const b = $('syncBadge');
   b.classList.remove('off');
@@ -309,7 +341,25 @@ function pruneOldOrders() {
 
 function orderView(o) {
   const c = findCustomer(o.customerId);
-  return Object.assign({}, o, c && !c.deleted ? { name: c.name, address: c.address, lat: c.lat, lng: c.lng, custNote: c.note } : {});
+  const custValid = !!(c && !c.deleted);
+  const isPo = String(o.id || '').startsWith('po-');
+  const orderAddr = String(o.address || '').trim();
+  if (isPo && orderAddr) {
+    const custAddr = custValid ? String(c.address || '').trim() : '';
+    const sameAddr = custValid && custAddr && norm(orderAddr) === norm(custAddr);
+    if (sameAddr) {
+      return Object.assign({}, o, { name: c.name, address: orderAddr, lat: c.lat, lng: c.lng, custNote: c.note });
+    }
+    const cached = addrGeoCache[norm(orderAddr)];
+    return Object.assign({}, o, {
+      name: custValid ? c.name : o.name,
+      address: orderAddr,
+      lat: cached ? cached.lat : null,
+      lng: cached ? cached.lng : null,
+      custNote: custValid ? c.note : (o.custNote || '')
+    });
+  }
+  return Object.assign({}, o, custValid ? { name: c.name, address: c.address, lat: c.lat, lng: c.lng, custNote: c.note } : {});
 }
 
 const driverOf = (o) => (Number(o.driver) === 2 ? 2 : 1);
@@ -716,31 +766,69 @@ function computeRoute(driver, list, canOnlineP) {
   })();
 }
 
-async function calcRoute() {
+let calcInFlight = false;
+let lastAutoCalcKey = '';
+
+async function calcRoute({ quiet = false } = {}) {
+  if (calcInFlight) return;
   let list = orders().map(orderView);
-  if (!list.length) return toast('這一天還沒有訂單');
+  if (!list.length) {
+    if (quiet) {
+      if (lastRoute && lastRoute.date === currentDate) {
+        lastRoute = null; saveAll(); renderRouteView();
+        publishRoutes({}, { quiet: true });
+      }
+      return;
+    }
+    return toast('這一天還沒有訂單');
+  }
+  calcInFlight = true;
   $('calcBtn').disabled = true; $('calcBtn').textContent = '計算中…';
   try {
     const canOnline = online() && apiReady();
-    if (canOnline && (outbox.length || list.some((o) => o.lat == null) || settings.shopGeoFor !== settings.shopAddress)) {
-      await sync(); list = orders().map(orderView);
+    if (canOnline) {
+      if (!syncing && (outbox.length || list.some((o) => o.lat == null) || settings.shopGeoFor !== settings.shopAddress)) {
+        await sync(); list = orders().map(orderView);
+      }
+      if (list.some((o) => String(o.id || '').startsWith('po-') && o.address && o.lat == null)) {
+        await geocodePendingPreorderAddresses(); list = orders().map(orderView);
+      }
     }
     const drivers = {};
     for (const d of [1, 2]) {
       const mine = list.filter((o) => driverOf(o) === d);
       if (mine.length) drivers[d] = await computeRoute(d, mine, canOnline);
     }
-    lastRoute = { at: Date.now(), date: currentDate, drivers, sig: routeSig() };
+    const sig = routeSig();
+    lastRoute = { at: Date.now(), date: currentDate, drivers, sig };
+    lastAutoCalcKey = `${currentDate}|${sig}`;
     if (!drivers[routeDriver]) routeDriver = drivers[1] ? 1 : 2;
     saveAll(); renderRouteView();
-    publishRoutes(drivers);
+    await publishRoutes(drivers, { quiet });
+  } catch (e) {
+    if (!quiet) toast('路線計算失敗：' + e.message, 3500);
   } finally {
+    calcInFlight = false;
     $('calcBtn').disabled = false; $('calcBtn').textContent = '計算最佳路線（兩位外送員）';
   }
 }
 
+function maybeAutoRecalcRoute({ quiet = true } = {}) {
+  if (isDriver() || calcInFlight) return;
+  if (!lastRoute || lastRoute.date !== currentDate || !lastRoute.drivers) return;
+  const sig = routeSig();
+  if (lastRoute.sig === sig) return;
+  const key = `${currentDate}|${sig}`;
+  if (lastAutoCalcKey === key) return;
+  lastAutoCalcKey = key;
+  calcRoute({ quiet }).catch(() => {});
+}
+
 // 會影響路線的訂單內容（用來判斷「訂單有更新，請重新計算」；點「已送達」不算）
-const routeSig = () => orders().map((o) => [o.id, o.time, o.qty, o.soup, o.driver, o.customerId, o.fixed ? 1 : 0, (findCustomer(o.customerId) || o).address].join('|')).sort().join('#');
+const routeSig = () => orders().map((o) => {
+  const v = orderView(o);
+  return [v.id, v.time, v.qty, v.soup, v.driver, v.customerId, v.fixed ? 1 : 0, v.address].join('|');
+}).sort().join('#');
 
 // 路線頁：上方切換外送員，下面顯示那一位的路線
 function renderRouteView() {
@@ -939,7 +1027,7 @@ async function driverLogin(raw) {
 }
 
 function logout() {
-  ['settings', 'customers', 'outbox', 'orderOutbox', 'orders', 'preorders', 'preorderOutbox', 'mainTab', 'lastRoute', 'driverRoute'].forEach((k) => localStorage.removeItem('bento.' + k));
+  ['settings', 'customers', 'outbox', 'orderOutbox', 'orders', 'preorders', 'preorderOutbox', 'mainTab', 'lastRoute', 'driverRoute', 'addrGeoCache'].forEach((k) => localStorage.removeItem('bento.' + k));
   location.replace(location.pathname);
 }
 
@@ -986,12 +1074,12 @@ function renderDriver() {
 }
 
 // 店內主帳號：算完路線後發佈給外送員手機
-async function publishRoutes(drivers) {
+async function publishRoutes(drivers, { quiet = false } = {}) {
   if (isDriver() || !apiReady() || !online()) return;
   try {
     await api('saveRoutes', { date: currentDate, routes: { 1: drivers[1] && !drivers[1].error ? drivers[1] : null, 2: drivers[2] && !drivers[2].error ? drivers[2] : null } });
-    toast('📤 路線已傳送到外送員手機');
-  } catch (e) { toast('路線沒有傳到外送員手機：' + e.message, 3500); }
+    if (!quiet) toast('📤 路線已傳送到外送員手機');
+  } catch (e) { if (!quiet) toast('路線沒有傳到外送員手機：' + e.message, 3500); }
 }
 
 function applyMode() {
@@ -1089,6 +1177,7 @@ async function importBackup(file) {
 let poViewDate = todayStr();
 let poMode = 'pickup';
 let poStyle = '便當';
+let poHonorific = '';
 let poItems = [];
 let poSelectedCustId = null;
 let editingPoId = null;
@@ -1096,6 +1185,37 @@ let flashPoId = null;
 let poSinglesOpen = false;
 let currentPreviewBody = '';
 let currentPreviewDoc = '';
+
+function splitHonorific(raw) {
+  const s = String(raw || '').trim();
+  if (s === '先生' || s === '小姐') return { contact: '', honorific: s };
+  const m = s.match(/^(.*)\s+(先生|小姐)$/);
+  if (m) return { contact: m[1].trim(), honorific: m[2] };
+  return { contact: s, honorific: '' };
+}
+
+function joinHonorific(contact, honorific) {
+  const c = String(contact || '').trim();
+  const h = (honorific === '先生' || honorific === '小姐') ? honorific : '';
+  if (!h) return c;
+  return c ? `${c} ${h}` : h;
+}
+
+function setPoHonorific(val) {
+  poHonorific = (val === '先生' || val === '小姐') ? val : '';
+  document.querySelectorAll('[data-pohonor]').forEach((b) => {
+    const on = b.dataset.pohonor === poHonorific;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function stripLegacyNoteTag(rawNote) {
+  return String(rawNote || '')
+    .replace(/(?:[、,，]\s*)?\[自訂金額\]/g, '')
+    .replace(/^[、,，\s]+|[、,，\s]+$/g, '')
+    .trim();
+}
 
 const poAllOn = (d) => (preordersByDate[d] = preordersByDate[d] || []);
 const poActiveOn = (d) => poAllOn(d).filter((p) => !p.deleted);
@@ -1126,9 +1246,18 @@ function poItemLabel(it) {
   return it.note ? `${it.name}（${it.note}）` : String(it.name || '');
 }
 
+function hasValidUnitPrice(it) {
+  return !!(it && it.unitPrice !== null && it.unitPrice !== undefined && it.unitPrice !== '' && isFinite(Number(it.unitPrice)) && Number(it.unitPrice) >= 0);
+}
+
 function poItemKey(it) {
-  const up = it.unitPrice === null || it.unitPrice === undefined || it.unitPrice === '' ? '' : String(Number(it.unitPrice));
-  return [it.kind || 'bento', it.name || '', it.style || '', it.note || '', up].join('|');
+  const kind = it.kind || 'bento';
+  const base = [kind, it.name || '', it.style || '', it.note || ''];
+  if (kind === 'custom') {
+    const up = it.unitPrice === null || it.unitPrice === undefined || it.unitPrice === '' ? '' : String(Number(it.unitPrice));
+    base.push(up);
+  }
+  return base.join('|');
 }
 
 const NON_MAIN_CUSTOM_RE = /(飲料|飲品|茶|湯|白飯|加飯|飯|可樂|紅茶|奶茶|咖啡|果汁|汽水|雪碧|礦泉水|豆漿)/;
@@ -1145,7 +1274,7 @@ function calcPreorderTotals(items) {
     if (!q) return;
     if (isAddonLikeItem(it)) totalAddons += q;
     else totalBoxes += q;
-    if (it.unitPrice !== null && it.unitPrice !== undefined && it.unitPrice !== '' && isFinite(Number(it.unitPrice))) {
+    if (hasValidUnitPrice(it)) {
       totalAmount += Number(it.unitPrice) * q;
     } else {
       hasUnpriced = true;
@@ -1243,6 +1372,18 @@ function renderPoMenu() {
   if ($('poSingleToggle')) $('poSingleToggle').textContent = poSinglesOpen ? '單點主菜 ▴' : '單點主菜 ▾';
 }
 
+function updatePoRowCalc(row, it) {
+  if (!row || !it) return;
+  const calcEl = row.querySelector('.po-sel-calc');
+  if (!calcEl) return;
+  if (hasValidUnitPrice(it)) {
+    const sub = Number(it.unitPrice) * (Number(it.qty) || 0);
+    calcEl.innerHTML = `<span class="mono">× ${it.qty} ＝ <b>${fmtMoney(sub)}</b></span>`;
+  } else {
+    calcEl.innerHTML = '<span class="po-sel-unpriced">未填單價</span>';
+  }
+}
+
 function renderPoSelected() {
   const box = $('poSelectedList');
   if (!box) return;
@@ -1250,7 +1391,7 @@ function renderPoSelected() {
     box.innerHTML = '<div class="po-sel-empty">請點上方菜單加入品項，或輸入自訂品項</div>';
   } else {
     box.innerHTML = poItems.map((it, idx) => {
-      const hasPrice = it.unitPrice !== null && it.unitPrice !== undefined && it.unitPrice !== '' && isFinite(Number(it.unitPrice));
+      const hasPrice = hasValidUnitPrice(it);
       const sub = hasPrice ? Number(it.unitPrice) * (Number(it.qty) || 0) : 0;
       const kindTag = it.kind === 'addon' ? '<span class="po-kind-tag addon">加點</span>'
         : (it.kind === 'custom' ? '<span class="po-kind-tag custom">自訂</span>'
@@ -1259,9 +1400,13 @@ function renderPoSelected() {
         <div class="po-sel-info">
           <div class="po-sel-name">${kindTag}${esc(poItemLabel(it))}</div>
           <div class="po-sel-sub">
-            ${hasPrice
-              ? `<span class="mono">${fmtMoney(it.unitPrice)} × ${it.qty} ＝ <b>${fmtMoney(sub)}</b></span>`
-              : '<span class="po-sel-unpriced">未填單價</span>'}
+            <span class="po-price-edit">
+              <span class="po-price-prefix mono">$</span>
+              <input type="number" inputmode="numeric" min="0" step="1" class="inp num mono po-price-inp" data-poprice="${idx}" value="${hasPrice ? esc(String(it.unitPrice)) : ''}" placeholder="單價" aria-label="品項單價">
+            </span>
+            <span class="po-sel-calc">${hasPrice
+              ? `<span class="mono">× ${it.qty} ＝ <b>${fmtMoney(sub)}</b></span>`
+              : '<span class="po-sel-unpriced">未填單價</span>'}</span>
           </div>
         </div>
         <div class="po-sel-ctrl">
@@ -1273,13 +1418,19 @@ function renderPoSelected() {
       </div>`;
     }).join('');
   }
-  const tot = calcPreorderTotals(poItems);
-  $('poTotalBoxesTxt').textContent = String(tot.totalBoxes);
-  $('poTotalAddonsTxt').textContent = tot.totalAddons ? `（另有加點 ${tot.totalAddons} 份）` : '';
-  $('poTotalAmountTxt').textContent = fmtMoney(tot.totalAmount);
-  $('poTotalAmountNote').textContent = tot.hasUnpriced
-    ? '含未填單價品項・僅 iPad 畫面顯示，列印不印金額'
-    : '僅 iPad 畫面顯示，列印不印金額';
+  syncPoAmountUi();
+}
+
+function syncPoAmountUi(tot) {
+  const t = tot || calcPreorderTotals(poItems);
+  if ($('poTotalBoxesTxt')) $('poTotalBoxesTxt').textContent = String(t.totalBoxes);
+  if ($('poTotalAddonsTxt')) $('poTotalAddonsTxt').textContent = t.totalAddons ? `（另有加點 ${t.totalAddons} 份）` : '';
+  if ($('poTotalAmountTxt')) $('poTotalAmountTxt').textContent = fmtMoney(t.totalAmount);
+  if ($('poTotalAmountNote')) {
+    $('poTotalAmountNote').textContent = t.hasUnpriced
+      ? '含未填單價品項・已選品項可各自修改單價，總金額自動加總；列印預訂單只印品項單價、不印總金額'
+      : '已選品項可各自修改單價，總金額自動加總；列印預訂單只印品項單價、不印總金額';
+  }
 }
 
 /* ---------- 備註快點按鈕 ---------- */
@@ -1287,7 +1438,7 @@ function parsePoNote(raw) {
   const toggles = new Set();
   const counts = { 飯多: 0, 飯少: 0 };
   const free = [];
-  String(raw || '').split(/[、,，]+/).map((s) => s.trim()).filter(Boolean).forEach((tok) => {
+  stripLegacyNoteTag(raw).split(/[、,，]+/).map((s) => s.trim()).filter(Boolean).forEach((tok) => {
     if (QUICK_TOGGLE_NOTES.includes(tok)) { toggles.add(tok); return; }
     const m = tok.match(/^(飯多|飯少)(?:\s*[xX×*]\s*(\d+))?$/);
     if (m) { counts[m[1]] = Math.max(1, parseInt(m[2] || '1', 10) || 1); return; }
@@ -1366,7 +1517,13 @@ function pickPoCustomer(id) {
   $('poAddr').value = c.address || '';
   const prev = findLatestCustomerContact(id);
   if (prev) {
-    if (prev.contact) $('poContact').value = prev.contact;
+    if (prev.contact) {
+      const sp = splitHonorific(prev.contact);
+      $('poContact').value = sp.contact;
+      setPoHonorific(sp.honorific);
+    } else {
+      setPoHonorific('');
+    }
     if (prev.phone) $('poPhone').value = prev.phone;
   }
   $('poSuggest').classList.add('hidden');
@@ -1384,6 +1541,7 @@ function resetPoForm() {
   if ($('poFormTitle')) $('poFormTitle').textContent = '新增預訂單';
   if ($('poSaveBtn')) $('poSaveBtn').textContent = '儲存';
   if ($('poCancelBtn')) $('poCancelBtn').classList.add('hidden');
+  setPoHonorific('');
   setPoMode('pickup');
   setPoStyle('便當');
   renderPoSelected();
@@ -1423,20 +1581,35 @@ function syncLinkedDeliveryOrder(p) {
 
 function submitPreorder({ andPrint = false } = {}) {
   const name = $('poName').value.trim();
-  const contact = $('poContact').value.trim();
+  const contactInput = $('poContact').value.trim();
   const phone = $('poPhone').value.trim();
   const date = $('poDate').value || poViewDate;
   const time = $('poTime').value;
   const address = $('poAddr').value.trim();
-  const note = $('poNote').value.trim();
+  const rawNoteInput = $('poNote').value.trim();
 
   if (!name) return toast('請輸入客戶名稱');
-  if (!contact) return toast('請填聯絡人');
+  if (!contactInput) return toast('請填聯絡人');
   if ((phone.match(/\d/g) || []).length < 8) return toast('請填聯絡人手機（至少 8 碼數字）');
   if (!date) return toast('請選配送日期');
   if (!time) return toast('請選配送時間');
   if (poMode === 'delivery' && !address) return toast('外送預訂單請填寫外送地址');
   if (!poItems.length) return toast('請至少選擇 1 個品項');
+
+  const badPriceInp = [...document.querySelectorAll('#poSelectedList [data-poprice]')].find((el) => {
+    if (el.validity && el.validity.badInput) return true;
+    const raw = el.value.trim();
+    if (raw === '') return false;
+    const v = Number(raw);
+    return !isFinite(v) || v < 0;
+  });
+  if (badPriceInp) return toast('單價請填 0 以上的數字');
+
+  const itemsCopy = poItems.map((it) => Object.assign({}, it, {
+    qty: Math.max(1, parseInt(it.qty, 10) || 1),
+    unitPrice: hasValidUnitPrice(it) ? Number(it.unitPrice) : null
+  }));
+  const tot = calcPreorderTotals(itemsCopy);
 
   // 客戶查詢／新增／補回地址
   let c = poSelectedCustId ? findCustomer(poSelectedCustId) : null;
@@ -1461,10 +1634,12 @@ function submitPreorder({ andPrint = false } = {}) {
   }
 
   const prev = editingPoId ? findPreorder(editingPoId) : null;
+  const prevWasDelivery = !!(prev && prev.mode === 'delivery');
+  const prevDate = prev ? prev.date : '';
   const wasPrinted = !!(prev && prev.printedAt);
   const id = editingPoId || uid();
-  const itemsCopy = poItems.map((it) => Object.assign({}, it, { qty: Math.max(1, parseInt(it.qty, 10) || 1) }));
-  const tot = calcPreorderTotals(itemsCopy);
+  const contact = joinHonorific(contactInput, poHonorific);
+  const cleanNote = stripLegacyNoteTag(rawNoteInput);
   const now = Date.now();
   const p = {
     id, date, time, mode: poMode,
@@ -1473,8 +1648,8 @@ function submitPreorder({ andPrint = false } = {}) {
     items: itemsCopy,
     totalBoxes: tot.totalBoxes,
     totalAmount: tot.totalAmount,
-    note,
-    receipt: note.includes('要收據'),
+    note: cleanNote,
+    receipt: cleanNote.includes('要收據'),
     routeOrderId: poMode === 'delivery' ? ('po-' + id) : '',
     printedAt: andPrint ? now : (prev ? (prev.printedAt || 0) : 0),
     updatedAt: now,
@@ -1501,6 +1676,9 @@ function submitPreorder({ andPrint = false } = {}) {
   renderRouteView();
   updateBadge();
   sync();
+  if ((p.mode === 'delivery' && p.date === currentDate) || (prevWasDelivery && prevDate === currentDate)) {
+    maybeAutoRecalcRoute({ quiet: true });
+  }
   setTimeout(() => { flashPoId = null; }, 1300);
   toast(prev ? '已更新預訂單' : `已儲存預訂單：${p.name} ${p.time}（${p.totalBoxes} 盒）`);
 
@@ -1517,12 +1695,14 @@ function editPreorder(id) {
   poSelectedCustId = p.customerId || null;
   setPoMode(p.mode);
   $('poName').value = p.name || '';
-  $('poContact').value = p.contact || '';
+  const sp = splitHonorific(p.contact || '');
+  $('poContact').value = sp.contact;
+  setPoHonorific(sp.honorific);
   $('poPhone').value = p.phone || '';
   $('poDate').value = p.date || poViewDate;
   $('poTime').value = p.time || '';
   $('poAddr').value = p.address || '';
-  $('poNote').value = p.note || '';
+  $('poNote').value = stripLegacyNoteTag(p.note);
   poItems = (p.items || []).map((it) => Object.assign({}, it));
   $('poFormTitle').textContent = '修改預訂單';
   $('poSaveBtn').textContent = '✔ 儲存修改';
@@ -1541,11 +1721,16 @@ function deletePreorder(id) {
     ? `確定刪除「${p.name} ${p.time}」這筆外送預訂單？\n（對應的外送訂單也會一起刪除）`
     : `確定刪除「${p.name} ${p.time}」這筆預訂單？`;
   if (!confirm(msg)) return;
+  const wasDelivery = p.mode === 'delivery';
+  const affectedDate = p.date;
   p.deleted = true;
   markPreorderChanged(p);
   syncLinkedDeliveryOrder(p);
   if (editingPoId === id) resetPoForm();
   saveAll(); renderAll(); renderRouteView(); updateBadge(); sync();
+  if (wasDelivery && affectedDate === currentDate) {
+    maybeAutoRecalcRoute({ quiet: true });
+  }
   toast('已刪除預訂單');
 }
 
@@ -1610,6 +1795,8 @@ function renderPoList() {
   }
   box.innerHTML = list.map((p) => {
     const tot = calcPreorderTotals(p.items);
+    const visibleNote = stripLegacyNoteTag(p.note);
+    const amtHint = tot.hasUnpriced ? '<small>（含未填單價）</small>' : '';
     const itemsSummary = (p.items || []).map((it) => `${poItemLabel(it)} ×${it.qty}`).join('、');
     const isDelivery = p.mode === 'delivery';
     const editedAfterPrint = p.printedAt && p.updatedAt && p.updatedAt > p.printedAt + 1000;
@@ -1618,7 +1805,7 @@ function renderPoList() {
         <div class="po-card-time mono">${esc(p.time)}</div>
         <span class="po-mode-tag ${isDelivery ? 'delivery' : 'pickup'}">${isDelivery ? '🛵 外送' : '🏪 自取'}</span>
         <div class="po-card-name">${esc(p.name)}</div>
-        <div class="po-card-amt mono">${fmtMoney(tot.totalAmount)}${tot.hasUnpriced ? '<small>（含未填單價）</small>' : ''}</div>
+        <div class="po-card-amt mono">${fmtMoney(tot.totalAmount)}${amtHint}</div>
       </div>
       <div class="po-card-meta">
         <span>👤 ${esc(p.contact)}</span>
@@ -1632,7 +1819,7 @@ function renderPoList() {
         ${p.receipt ? '<span class="receipt">🧾 要收據</span>' : ''}
         ${p.printedAt ? `<span class="po-print-tag${editedAfterPrint ? ' edited' : ''}">${editedAfterPrint ? '⚠️ 修改後待補印' : '🖨️ 已列印'}</span>` : ''}
       </div>
-      ${p.note ? `<div class="po-card-note">📝 ${esc(p.note)}</div>` : ''}
+      ${visibleNote ? `<div class="po-card-note">📝 ${esc(visibleNote)}</div>` : ''}
       <div class="po-card-acts">
         <button class="btn small" data-poedit="${esc(p.id)}" type="button">修改</button>
         <button class="btn small calc-sm" data-poprint="${esc(p.id)}" type="button">補印預訂單</button>
@@ -1650,7 +1837,7 @@ function renderPreorderAll() {
   renderPoList();
 }
 
-/* ---------- 80mm 熱感紙列印（Star PassPRNT ＋ 桌機備援；一律不印任何數值計價） ---------- */
+/* ---------- 80mm 熱感紙列印（Star PassPRNT ＋ 桌機備援） ---------- */
 function formatPrintItemName(label) {
   return String(label || '').replace(/（簡單吃）/g, '(簡)');
 }
@@ -1659,40 +1846,24 @@ function poPrintItemLabel(it) {
   return formatPrintItemName(poItemLabel(it));
 }
 
-function rcptTextUnits(str) {
-  let w = 0;
-  for (const ch of String(str || '')) {
-    w += ch.charCodeAt(0) > 0x7f ? 1 : 0.55;
-  }
-  return w;
+function formatPrintUnitPrice(up) {
+  if (up === null || up === undefined || up === '') return '';
+  const n = Number(up);
+  if (!isFinite(n)) return '';
+  return String(Math.round(n));
 }
 
-function renderReceiptItemsGrid(entries, { singleWide = false } = {}) {
+function renderReceiptItemRows(entries, { showPrice = false, showHeader = false } = {}) {
   if (!entries || !entries.length) return '';
-  if (singleWide && entries.length === 1) {
-    const { label, qty } = entries[0];
-    return `<div class="rcpt-items-grid"><div class="rcpt-grid-cell rcpt-item-wide"><span class="rcpt-item-name">${esc(label)}</span><span class="rcpt-item-qty">x ${qty}</span></div></div>`;
-  }
-  let col = 0;
-  const cells = [];
-  entries.forEach(({ label, qty }) => {
-    const wide = rcptTextUnits(label) > 8.5;
-    if (wide) {
-      if (col === 1) {
-        cells.push('<div class="rcpt-grid-cell rcpt-col-r rcpt-cell-empty"></div>');
-        col = 0;
-      }
-      cells.push(`<div class="rcpt-grid-cell rcpt-item-wide"><span class="rcpt-item-name">${esc(label)}</span><span class="rcpt-item-qty">x ${qty}</span></div>`);
-    } else {
-      const cls = col === 0 ? 'rcpt-col-l' : 'rcpt-col-r';
-      cells.push(`<div class="rcpt-grid-cell ${cls}"><span class="rcpt-item-name">${esc(label)}</span><span class="rcpt-item-qty">x ${qty}</span></div>`);
-      col = col === 0 ? 1 : 0;
-    }
-  });
-  if (col === 1) {
-    cells.push('<div class="rcpt-grid-cell rcpt-col-r rcpt-cell-empty"></div>');
-  }
-  return `<div class="rcpt-items-grid">${cells.join('')}</div>`;
+  const hdr = showPrice && showHeader
+    ? '<div class="rcpt-item-hdr"><span class="rcpt-item-name">品項</span><span class="rcpt-item-price">單價</span><span class="rcpt-item-qty-hdr">數量</span></div>'
+    : '';
+  const rows = entries.map(({ label, unitPrice, qty }) => (
+    showPrice
+      ? `<div class="rcpt-item-row"><span class="rcpt-item-name">${esc(label)}</span><span class="rcpt-item-price">${esc(formatPrintUnitPrice(unitPrice))}</span><span class="rcpt-item-qty">x ${qty}</span></div>`
+      : `<div class="rcpt-item-row"><span class="rcpt-item-name">${esc(label)}</span><span class="rcpt-item-qty">x ${qty}</span></div>`
+  )).join('');
+  return `<div class="rcpt-items-list">${hdr}${rows}</div>`;
 }
 
 const RECEIPT_STYLE = `
@@ -1704,32 +1875,29 @@ body{background:#fff;color:#000;font-family:"Noto Sans TC","PingFang TC","Micros
 .rcpt-head{text-align:center;border-top:2.5px solid #000;border-bottom:2.5px solid #000;padding:7px 0;margin-bottom:8px}
 .rcpt-title{font-size:56px;font-weight:900;letter-spacing:1px;word-break:break-word;overflow-wrap:anywhere}
 .rcpt-sub{font-size:64px;font-weight:900;margin-top:4px;line-height:1.25;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-dt-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 8px;font-size:72px;font-weight:900;line-height:1.2;margin:6px 0 4px}
-.rcpt-dt-row>span{white-space:nowrap;max-width:100%}
+.rcpt-dt-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:nowrap;gap:8px;font-size:60px;font-weight:900;line-height:1.2;margin:6px 0 4px}
+.rcpt-dt-row>span{white-space:nowrap}
 .rcpt-mode-row{margin:4px 0 6px}
 .rcpt-mode{display:inline-block;background:#000;color:#fff;padding:3px 14px;font-size:56px;font-weight:900;border-radius:4px;line-height:1.2}
 .rcpt-hr{border:0;border-top:1.5px dashed #000;margin:8px 0}
 .rcpt-hr-solid{border:0;border-top:2.5px solid #000;margin:8px 0}
 .rcpt-cust-line{font-size:46px;font-weight:800;line-height:1.4;margin:3px 0;word-break:break-word;overflow-wrap:anywhere}
 .rcpt-addr{font-size:40px;font-weight:700;line-height:1.4;margin-top:4px;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-items-grid{display:grid;grid-template-columns:1fr 1fr;width:100%}
-.rcpt-grid-cell{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:46px;font-weight:800;line-height:1.35;padding:6px 2px;min-width:0}
-.rcpt-col-l{padding-right:10px}
-.rcpt-col-r{border-left:1.5px solid #000;padding-left:10px;padding-right:6px}
-.rcpt-item-wide{grid-column:1 / -1;padding:6px 6px 6px 2px}
+.rcpt-items-list{width:100%}
+.rcpt-item-hdr{display:flex;align-items:baseline;gap:8px;font-size:40px;font-weight:900;line-height:1.3;padding:4px 2px 6px;border-bottom:1.5px solid #000;margin-bottom:4px}
+.rcpt-item-row{display:flex;align-items:baseline;gap:8px;font-size:46px;font-weight:800;line-height:1.35;padding:6px 2px;min-width:0}
 .rcpt-item-name{flex:1;min-width:0;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-item-qty{flex-shrink:0;white-space:nowrap;font-size:50px;font-weight:900}
+.rcpt-item-price{width:110px;flex:none;text-align:right;white-space:nowrap}
+.rcpt-item-qty-hdr{width:110px;flex:none;text-align:right;white-space:nowrap}
+.rcpt-item-qty{width:110px;flex:none;text-align:right;white-space:nowrap;font-size:50px;font-weight:900}
 .rcpt-sec-lbl{font-size:42px;font-weight:800;margin:6px 0 4px}
 .rcpt-note-box{border:2.5px solid #000;padding:8px 10px;margin:10px 0;font-size:48px;font-weight:800;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
 .rcpt-note-title{font-size:46px;font-weight:900;margin-bottom:4px}
 .rcpt-note-empty{font-size:42px;font-weight:700;margin:8px 0}
-.rcpt-sched-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:42px;font-weight:700;padding:4px 0;border-bottom:1px dotted #999}
-.rcpt-sched-row>span{flex-shrink:0;white-space:nowrap}
-.rcpt-sched-row>.rcpt-sched-name{flex:1;min-width:0;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-times{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:48px;font-weight:900;line-height:1.3;padding:6px 2px}
+.rcpt-time-item{white-space:nowrap}
 .rcpt-total-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;font-size:64px;font-weight:900;border-top:3px solid #000;padding:10px 4px 6px;margin-top:10px}
 .rcpt-total-val{white-space:nowrap}
-.rcpt-summary-total{font-size:56px;font-weight:900;text-align:center;border-top:3px solid #000;padding:10px 2px 6px;margin-top:10px;line-height:1.35;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-foot{text-align:center;font-size:36px;font-weight:700;margin-top:8px;padding-top:7px;border-top:2px solid #000;word-break:break-word;overflow-wrap:anywhere}
 `;
 
 function wrapReceiptDoc(bodyHtml, title) {
@@ -1741,11 +1909,12 @@ function buildPreorderSlipBody(p, { reprint = false, isTest = false } = {}) {
   const modeTxt = p.mode === 'delivery' ? '外送' : '自取';
   const mainEntries = (p.items || [])
     .filter((it) => !isAddonLikeItem(it))
-    .map((it) => ({ label: poPrintItemLabel(it), qty: Number(it.qty) || 0 }));
+    .map((it) => ({ label: poPrintItemLabel(it), unitPrice: it.unitPrice, qty: Number(it.qty) || 0 }));
   const addonEntries = (p.items || [])
     .filter((it) => isAddonLikeItem(it))
-    .map((it) => ({ label: poPrintItemLabel(it), qty: Number(it.qty) || 0 }));
+    .map((it) => ({ label: poPrintItemLabel(it), unitPrice: it.unitPrice, qty: Number(it.qty) || 0 }));
   const custLine = [p.name, p.contact, p.phone].map((s) => String(s || '').trim()).filter(Boolean).map(esc).join('　');
+  const visibleNote = stripLegacyNoteTag(p.note);
   return `<div class="rcpt">
     ${reprint ? '<div class="rcpt-banner">（修改後補印）</div>' : ''}
     ${isTest ? '<div class="rcpt-banner">（測試單）</div>' : ''}
@@ -1756,14 +1925,13 @@ function buildPreorderSlipBody(p, { reprint = false, isTest = false } = {}) {
     <div class="rcpt-cust-line">${custLine}</div>
     ${p.mode === 'delivery' && p.address ? `<div class="rcpt-addr">地址：${esc(p.address)}</div>` : ''}
     <hr class="rcpt-hr">
-    ${renderReceiptItemsGrid(mainEntries)}
-    ${addonEntries.length ? `<hr class="rcpt-hr"><div class="rcpt-sec-lbl">加點：</div>${renderReceiptItemsGrid(addonEntries, { singleWide: true })}` : ''}
+    ${renderReceiptItemRows(mainEntries, { showPrice: true, showHeader: true })}
+    ${addonEntries.length ? `<hr class="rcpt-hr"><div class="rcpt-sec-lbl">加點：</div>${renderReceiptItemRows(addonEntries, { showPrice: true, showHeader: false })}` : ''}
     <hr class="rcpt-hr">
-    ${p.note
-      ? `<div class="rcpt-note-box"><div class="rcpt-note-title">★ 備註：</div><div>${esc(p.note)}</div></div>`
+    ${visibleNote
+      ? `<div class="rcpt-note-box"><div class="rcpt-note-title">★ 備註：</div><div>${esc(visibleNote)}</div></div>`
       : '<div class="rcpt-note-empty">備註：無</div>'}
     <div class="rcpt-total-row"><span>總計</span><span class="rcpt-total-val">${tot.totalBoxes} 盒</span></div>
-    <div class="rcpt-foot">添飯家常便當 04-25882559</div>
   </div>`;
 }
 
@@ -1775,25 +1943,19 @@ function buildDailySummaryBody(date, list) {
   const s = summarizePreorders(list);
   const sorted = (list || []).slice().sort((a, b) => toMin(a.time) - toMin(b.time));
   const bentoEntries = s.bentos.map(([k, v]) => ({ label: formatPrintItemName(k), qty: v }));
+  const timesHtml = sorted.map((p) => `<span class="rcpt-time-item">${esc(p.time)}</span>`).join('');
   return `<div class="rcpt">
     <div class="rcpt-head">
-      <div class="rcpt-title">【 添飯 預訂備料表 】</div>
+      <div class="rcpt-title">【 備料表 】</div>
       <div class="rcpt-sub">${esc(fmtDateWithDay(date))}</div>
     </div>
-    ${renderReceiptItemsGrid(bentoEntries)}
-    <hr class="rcpt-hr">
-    <div class="rcpt-sec-lbl">依時間：</div>
-    ${sorted.map((p) => {
-      const boxes = calcPreorderTotals(p.items).totalBoxes;
-      return `<div class="rcpt-sched-row"><span>${esc(p.time)}</span><span class="rcpt-sched-name">${esc(p.name)}</span><span>${p.mode === 'delivery' ? '外送' : '自取'}</span><span>${boxes} 盒</span></div>`;
-    }).join('')}
-    <div class="rcpt-summary-total">預訂總計：${s.totalBoxes} 盒（自取 ${s.pickupBoxes}／外送 ${s.deliveryBoxes}）</div>
-    <div class="rcpt-foot">添飯家常便當 04-25882559</div>
+    ${timesHtml ? `<div class="rcpt-times">${timesHtml}</div><hr class="rcpt-hr">` : ''}
+    ${renderReceiptItemRows(bentoEntries, { showPrice: false, showHeader: false })}
   </div>`;
 }
 
 function buildDailySummaryHtml(date, list) {
-  return wrapReceiptDoc(buildDailySummaryBody(date, list), '添飯 預訂備料表');
+  return wrapReceiptDoc(buildDailySummaryBody(date, list), '備料表');
 }
 
 function makeTestPreorder() {
@@ -1907,7 +2069,7 @@ function setMainTab(tab, { save = true } = {}) {
   }
 }
 
-function showPage(p) {
+function showPage(p, { autoRecalc = true } = {}) {
   if (p === 'preorder' && isDriver()) return;
   if (['orders', 'route', 'customers', 'settings'].includes(p)) {
     lastDeliveryPage = p;
@@ -1922,7 +2084,10 @@ function showPage(p) {
   document.querySelectorAll('.tab').forEach((el) => el.classList.toggle('active', el.dataset.page === p));
   if (p === 'settings') fillSettings();
   if (p === 'customers') renderCustomers();
-  if (p === 'route') renderRouteView();
+  if (p === 'route') {
+    renderRouteView();
+    if (autoRecalc) maybeAutoRecalcRoute({ quiet: true });
+  }
   if (p === 'preorder') renderPreorderAll();
   window.scrollTo(0, 0);
 }
@@ -1942,7 +2107,12 @@ function bind() {
   $('syncBadge').addEventListener('click', () => (apiReady() ? sync({ quiet: false }) : (isDriver() ? null : showPage('settings'))));
 
   $('orderDate').value = currentDate;
-  $('orderDate').addEventListener('change', (e) => { currentDate = e.target.value || todayStr(); renderOrders(); renderRouteView(); });
+  $('orderDate').addEventListener('change', (e) => {
+    currentDate = e.target.value || todayStr();
+    renderOrders();
+    renderRouteView();
+    maybeAutoRecalcRoute({ quiet: true });
+  });
 
   const name = $('oName');
   name.addEventListener('input', () => { selectedCustId = null; showSuggest(); });
@@ -1956,7 +2126,7 @@ function bind() {
   $('oSuggest').addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) pickCustomer(b.dataset.pick); });
   $('addOrderBtn').addEventListener('click', submitOrder);
   $('cancelEditBtn').addEventListener('click', resetOrderForm);
-  $('goRouteBtn').addEventListener('click', () => { showPage('route'); calcRoute(); });
+  $('goRouteBtn').addEventListener('click', () => { showPage('route', { autoRecalc: false }); calcRoute(); });
 
   $('orderList').addEventListener('click', (e) => {
     const ed = e.target.closest('[data-oedit]'), del = e.target.closest('[data-odel]');
@@ -1992,6 +2162,9 @@ function bind() {
   }
   document.querySelectorAll('[data-pomode]').forEach((b) => b.addEventListener('click', () => setPoMode(b.dataset.pomode)));
   document.querySelectorAll('[data-postyle]').forEach((b) => b.addEventListener('click', () => setPoStyle(b.dataset.postyle)));
+  document.querySelectorAll('[data-pohonor]').forEach((b) => b.addEventListener('click', () => {
+    setPoHonorific(poHonorific === b.dataset.pohonor ? '' : b.dataset.pohonor);
+  }));
   if ($('poName')) {
     $('poName').addEventListener('input', () => { poSelectedCustId = null; showPoSuggest(); });
     $('poName').addEventListener('focus', showPoSuggest);
@@ -2075,6 +2248,28 @@ function bind() {
       }
     });
     $('poSelectedList').addEventListener('input', (e) => {
+      const priceInp = e.target.closest('[data-poprice]');
+      if (priceInp) {
+        const idx = Number(priceInp.dataset.poprice);
+        const it = poItems[idx];
+        if (!it) return;
+        const row = priceInp.closest('.po-sel-row');
+        if (priceInp.validity && priceInp.validity.badInput) return;
+        const raw = priceInp.value.trim();
+        if (raw === '') {
+          it.unitPrice = null;
+          updatePoRowCalc(row, it);
+          syncPoAmountUi();
+          return;
+        }
+        const val = Number(raw);
+        if (isFinite(val) && val >= 0) {
+          it.unitPrice = val;
+          updatePoRowCalc(row, it);
+          syncPoAmountUi();
+        }
+        return;
+      }
       const inp = e.target.closest('[data-poqty]');
       if (!inp) return;
       const idx = Number(inp.dataset.poqty);
@@ -2083,20 +2278,48 @@ function bind() {
         poItems[idx].qty = val;
         // 即時更新該筆小計與下方總盒數／總金額（不重畫 input 以免游標跳掉）
         const row = inp.closest('.po-sel-row');
-        const it = poItems[idx];
-        const hasPrice = it.unitPrice !== null && it.unitPrice !== undefined && it.unitPrice !== '' && isFinite(Number(it.unitPrice));
-        if (row && hasPrice) {
-          const subEl = row.querySelector('.po-sel-sub');
-          if (subEl) subEl.innerHTML = `<span class="mono">${fmtMoney(it.unitPrice)} × ${it.qty} ＝ <b>${fmtMoney(Number(it.unitPrice) * it.qty)}</b></span>`;
-        }
-        const tot = calcPreorderTotals(poItems);
-        $('poTotalBoxesTxt').textContent = String(tot.totalBoxes);
-        $('poTotalAddonsTxt').textContent = tot.totalAddons ? `（另有加點 ${tot.totalAddons} 份）` : '';
-        $('poTotalAmountTxt').textContent = fmtMoney(tot.totalAmount);
+        updatePoRowCalc(row, poItems[idx]);
+        syncPoAmountUi();
         renderPoMenu();
       }
     });
     $('poSelectedList').addEventListener('change', (e) => {
+      const priceInp = e.target.closest('[data-poprice]');
+      if (priceInp) {
+        const idx = Number(priceInp.dataset.poprice);
+        const it = poItems[idx];
+        if (!it) return;
+        const row = priceInp.closest('.po-sel-row');
+        const bad = !!(priceInp.validity && priceInp.validity.badInput);
+        const raw = priceInp.value.trim();
+        if (bad) {
+          priceInp.value = hasValidUnitPrice(it) ? String(it.unitPrice) : '';
+          toast('單價請填 0 以上的數字');
+          updatePoRowCalc(row, it);
+          syncPoAmountUi();
+          return;
+        }
+        if (raw === '') {
+          it.unitPrice = null;
+          priceInp.value = '';
+          updatePoRowCalc(row, it);
+          syncPoAmountUi();
+          return;
+        }
+        const val = Number(raw);
+        if (!isFinite(val) || val < 0) {
+          priceInp.value = hasValidUnitPrice(it) ? String(it.unitPrice) : '';
+          toast('單價請填 0 以上的數字');
+          updatePoRowCalc(row, it);
+          syncPoAmountUi();
+          return;
+        }
+        it.unitPrice = val;
+        priceInp.value = String(val);
+        updatePoRowCalc(row, it);
+        syncPoAmountUi();
+        return;
+      }
       const inp = e.target.closest('[data-poqty]');
       if (!inp) return;
       const idx = Number(inp.dataset.poqty);
@@ -2153,7 +2376,7 @@ function bind() {
     $('poPreviewSummaryBtn').addEventListener('click', () => {
       const list = poActiveOn(poViewDate);
       if (!list.length) return toast('這一天還沒有預訂單');
-      openPrintPreview('預訂備料表預覽（80mm 熱感紙）', buildDailySummaryBody(poViewDate, list), buildDailySummaryHtml(poViewDate, list));
+      openPrintPreview('備料表預覽（80mm 熱感紙）', buildDailySummaryBody(poViewDate, list), buildDailySummaryHtml(poViewDate, list));
     });
   }
   if ($('poTestPrintBtn')) {
