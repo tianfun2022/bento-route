@@ -1,7 +1,7 @@
 /* 添飯預訂＋外送工具 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.15.0（2026-12）';
+const VERSION = 'v1.15.1（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -36,8 +36,9 @@ const PREORDER_MENU = [
   { name: '單點經典燒肉（1份）', short: '經典燒肉 1份', kind: 'addon', group: 'single', price: 60 },
   { name: '單點炸排骨（2片）', short: '炸排骨 2片', kind: 'addon', group: 'single', price: 80 }
 ];
-const QUICK_TOGGLE_NOTES = ['要收據', '不要醬', '不要辣', '餐具另附'];
-const QUICK_COUNT_NOTES = ['飯多', '飯少'];
+const QUICK_TOGGLE_NOTES = ['飯多', '飯少', '不要醬', '不要辣', '餐具另附'];
+const QUICK_COUNT_NOTES = ['要收據'];
+const QUICK_NOTE_ICONS = { 要收據: '🧾' };
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 /* ================= 本機儲存 ================= */
@@ -1434,14 +1435,48 @@ function syncPoAmountUi(tot) {
 }
 
 /* ---------- 備註快點按鈕 ---------- */
+const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function hasReceiptNote(rawNote) {
+  const tokens = stripLegacyNoteTag(rawNote).split(/[、,，\n;；]+/).map((s) => s.trim()).filter(Boolean);
+  return tokens.some((tok) => {
+    if (/^不\s*要收據/.test(tok)) return false;
+    const m = tok.match(/^要收據(?:\s*[xX×*]\s*(\d+))?$/);
+    if (m) return m[1] === undefined ? true : parseInt(m[1], 10) > 0;
+    if (!tok.includes('要收據')) return false;
+    const cleaned = tok.replace(/不\s*要收據/g, '').replace(/要收據\s*[xX×*]\s*0+(?!\d)/g, '');
+    return cleaned.includes('要收據');
+  });
+}
+
 function parsePoNote(raw) {
   const toggles = new Set();
-  const counts = { 飯多: 0, 飯少: 0 };
+  const counts = {};
+  QUICK_COUNT_NOTES.forEach((k) => { counts[k] = 0; });
   const free = [];
+  const countRe = QUICK_COUNT_NOTES.length
+    ? new RegExp(`^(${QUICK_COUNT_NOTES.map(escapeRegExp).join('|')})(?:\\s*[xX×*]\\s*(\\d+))?$`)
+    : null;
+  const toggleRe = QUICK_TOGGLE_NOTES.length
+    ? new RegExp(`^(${QUICK_TOGGLE_NOTES.map(escapeRegExp).join('|')})(?:\\s*[xX×*]\\s*(\\d+))?$`)
+    : null;
   stripLegacyNoteTag(raw).split(/[、,，]+/).map((s) => s.trim()).filter(Boolean).forEach((tok) => {
-    if (QUICK_TOGGLE_NOTES.includes(tok)) { toggles.add(tok); return; }
-    const m = tok.match(/^(飯多|飯少)(?:\s*[xX×*]\s*(\d+))?$/);
-    if (m) { counts[m[1]] = Math.max(1, parseInt(m[2] || '1', 10) || 1); return; }
+    if (countRe) {
+      const mc = tok.match(countRe);
+      if (mc) {
+        const n = mc[2] === undefined ? 1 : parseInt(mc[2], 10);
+        if (n > 0) counts[mc[1]] = n;
+        return;
+      }
+    }
+    if (toggleRe) {
+      const mt = tok.match(toggleRe);
+      if (mt) {
+        const n = mt[2] === undefined ? 1 : parseInt(mt[2], 10);
+        if (n > 0) toggles.add(mt[1]);
+        return;
+      }
+    }
     free.push(tok);
   });
   return { toggles, counts, free };
@@ -1449,8 +1484,8 @@ function parsePoNote(raw) {
 
 function buildPoNoteStr(parsed) {
   const parts = [];
-  QUICK_TOGGLE_NOTES.forEach((k) => { if (parsed.toggles.has(k)) parts.push(k); });
   QUICK_COUNT_NOTES.forEach((k) => { if (parsed.counts[k] > 0) parts.push(`${k} x${parsed.counts[k]}`); });
+  QUICK_TOGGLE_NOTES.forEach((k) => { if (parsed.toggles.has(k)) parts.push(k); });
   parsed.free.forEach((s) => parts.push(s));
   return parts.join('、');
 }
@@ -1465,9 +1500,10 @@ function syncQuickNoteChips() {
     const n = parsed.counts[k] || 0;
     const incBtn = document.querySelector(`[data-qinc="${k}"]`);
     const decBtn = document.querySelector(`[data-qdec="${k}"]`);
+    const ico = QUICK_NOTE_ICONS[k] ? `${QUICK_NOTE_ICONS[k]} ` : '';
     if (incBtn) {
       incBtn.classList.toggle('on', n > 0);
-      incBtn.textContent = n > 0 ? `🍚 ${k} x${n}` : `🍚 ${k}`;
+      incBtn.textContent = n > 0 ? `${ico}${k} x${n}` : `${ico}${k}`;
     }
     if (decBtn) decBtn.classList.toggle('hidden', n <= 0);
   });
@@ -1649,7 +1685,7 @@ function submitPreorder({ andPrint = false } = {}) {
     totalBoxes: tot.totalBoxes,
     totalAmount: tot.totalAmount,
     note: cleanNote,
-    receipt: cleanNote.includes('要收據'),
+    receipt: hasReceiptNote(cleanNote),
     routeOrderId: poMode === 'delivery' ? ('po-' + id) : '',
     printedAt: andPrint ? now : (prev ? (prev.printedAt || 0) : 0),
     updatedAt: now,
@@ -1869,34 +1905,34 @@ function renderReceiptItemRows(entries, { showPrice = false, showHeader = false 
 const RECEIPT_STYLE = `
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:576px;box-sizing:border-box;margin:0}
-body{background:#fff;color:#000;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;width:576px;box-sizing:border-box;margin:0;padding:8px 8px;font-size:44px;line-height:1.4}
+body{background:#fff;color:#000;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;width:576px;box-sizing:border-box;margin:0;padding:6px 8px;font-size:44px;line-height:1.14}
 .rcpt{width:100%;color:#000}
-.rcpt-banner{text-align:center;font-size:52px;font-weight:900;border:2.5px solid #000;padding:4px 6px;margin-bottom:8px;letter-spacing:1px;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-head{text-align:center;border-top:2.5px solid #000;border-bottom:2.5px solid #000;padding:7px 0;margin-bottom:8px}
+.rcpt-banner{text-align:center;font-size:52px;font-weight:900;border:2.5px solid #000;padding:3px 6px;margin-bottom:6px;letter-spacing:1px;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-head{text-align:center;border-top:2.5px solid #000;border-bottom:2.5px solid #000;padding:5px 0;margin-bottom:6px}
 .rcpt-title{font-size:56px;font-weight:900;letter-spacing:1px;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-sub{font-size:64px;font-weight:900;margin-top:4px;line-height:1.25;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-dt-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:nowrap;gap:8px;font-size:60px;font-weight:900;line-height:1.2;margin:6px 0 4px}
+.rcpt-sub{font-size:64px;font-weight:900;margin-top:3px;line-height:1.08;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-dt-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:nowrap;gap:8px;font-size:60px;font-weight:900;line-height:1.08;margin:4px 0 3px}
 .rcpt-dt-row>span{white-space:nowrap}
-.rcpt-mode-row{margin:4px 0 6px}
-.rcpt-mode{display:inline-block;background:#000;color:#fff;padding:3px 14px;font-size:56px;font-weight:900;border-radius:4px;line-height:1.2}
-.rcpt-hr{border:0;border-top:1.5px dashed #000;margin:8px 0}
-.rcpt-hr-solid{border:0;border-top:2.5px solid #000;margin:8px 0}
-.rcpt-cust-line{font-size:46px;font-weight:800;line-height:1.4;margin:3px 0;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-addr{font-size:40px;font-weight:700;line-height:1.4;margin-top:4px;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-mode-row{margin:3px 0 4px}
+.rcpt-mode{display:inline-block;background:#000;color:#fff;padding:2px 14px;font-size:56px;font-weight:900;border-radius:4px;line-height:1.08}
+.rcpt-hr{border:0;border-top:1.5px dashed #000;margin:6px 0}
+.rcpt-hr-solid{border:0;border-top:2.5px solid #000;margin:6px 0}
+.rcpt-cust-line{font-size:46px;font-weight:800;line-height:1.14;margin:2px 0;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-addr{font-size:40px;font-weight:700;line-height:1.14;margin-top:3px;word-break:break-word;overflow-wrap:anywhere}
 .rcpt-items-list{width:100%}
-.rcpt-item-hdr{display:flex;align-items:baseline;gap:8px;font-size:40px;font-weight:900;line-height:1.3;padding:4px 2px 6px;border-bottom:1.5px solid #000;margin-bottom:4px}
-.rcpt-item-row{display:flex;align-items:baseline;gap:8px;font-size:46px;font-weight:800;line-height:1.35;padding:6px 2px;min-width:0}
+.rcpt-item-hdr{display:flex;align-items:baseline;gap:8px;font-size:40px;font-weight:900;line-height:1.1;padding:3px 2px 4px;border-bottom:1.5px solid #000;margin-bottom:3px}
+.rcpt-item-row{display:flex;align-items:baseline;gap:8px;font-size:46px;font-weight:800;line-height:1.12;padding:4px 2px;min-width:0}
 .rcpt-item-name{flex:1;min-width:0;word-break:break-word;overflow-wrap:anywhere}
 .rcpt-item-price{width:110px;flex:none;text-align:right;white-space:nowrap}
 .rcpt-item-qty-hdr{width:110px;flex:none;text-align:right;white-space:nowrap}
 .rcpt-item-qty{width:110px;flex:none;text-align:right;white-space:nowrap;font-size:50px;font-weight:900}
-.rcpt-sec-lbl{font-size:42px;font-weight:800;margin:6px 0 4px}
-.rcpt-note-box{border:2.5px solid #000;padding:8px 10px;margin:10px 0;font-size:48px;font-weight:800;line-height:1.4;word-break:break-word;overflow-wrap:anywhere}
-.rcpt-note-title{font-size:46px;font-weight:900;margin-bottom:4px}
-.rcpt-note-empty{font-size:42px;font-weight:700;margin:8px 0}
-.rcpt-times{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:48px;font-weight:900;line-height:1.3;padding:6px 2px}
+.rcpt-sec-lbl{font-size:42px;font-weight:800;margin:4px 0 3px}
+.rcpt-note-box{border:2.5px solid #000;padding:6px 10px;margin:7px 0;font-size:48px;font-weight:800;line-height:1.14;word-break:break-word;overflow-wrap:anywhere}
+.rcpt-note-title{font-size:46px;font-weight:900;margin-bottom:3px}
+.rcpt-note-empty{font-size:42px;font-weight:700;margin:6px 0}
+.rcpt-times{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:48px;font-weight:900;line-height:1.1;padding:4px 2px}
 .rcpt-time-item{white-space:nowrap}
-.rcpt-total-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;font-size:64px;font-weight:900;border-top:3px solid #000;padding:10px 4px 6px;margin-top:10px}
+.rcpt-total-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 8px;font-size:64px;font-weight:900;border-top:3px solid #000;padding:7px 4px 4px;margin-top:7px}
 .rcpt-total-val{white-space:nowrap}
 `;
 
@@ -1974,7 +2010,7 @@ function makeTestPreorder() {
       { name: '秘醬排骨', style: '便當', qty: 2, kind: 'bento', unitPrice: 100, note: '' }
     ],
     totalBoxes: 5,
-    note: '要收據、飯多 x1'
+    note: '要收據 x1、飯多'
   };
 }
 

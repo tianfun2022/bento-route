@@ -479,20 +479,17 @@
         <!-- 備註與快點按鈕 -->
         <label class="lbl" for="poNote">備註（可點下方快選或手打）</label>
         <div id="poQuickNotes" class="po-quick-notes">
-          <button class="qchip" data-qnote="要收據" type="button">🧾 要收據</button>
-          <span class="qchip-group" data-qcount="飯多">
-            <button class="qchip" data-qinc="飯多" type="button">🍚 飯多</button>
-            <button class="qchip-dec hidden" data-qdec="飯多" type="button" aria-label="減少飯多">－</button>
+          <span class="qchip-group" data-qcount="要收據">
+            <button class="qchip" data-qinc="要收據" type="button">🧾 要收據</button>
+            <button class="qchip-dec hidden" data-qdec="要收據" type="button" aria-label="減少要收據">－</button>
           </span>
-          <span class="qchip-group" data-qcount="飯少">
-            <button class="qchip" data-qinc="飯少" type="button">🍚 飯少</button>
-            <button class="qchip-dec hidden" data-qdec="飯少" type="button" aria-label="減少飯少">－</button>
-          </span>
+          <button class="qchip" data-qnote="飯多" type="button">飯多</button>
+          <button class="qchip" data-qnote="飯少" type="button">飯少</button>
           <button class="qchip" data-qnote="不要醬" type="button">不要醬</button>
           <button class="qchip" data-qnote="不要辣" type="button">不要辣</button>
           <button class="qchip" data-qnote="餐具另附" type="button">餐具另附</button>
         </div>
-        <input id="poNote" class="inp" autocomplete="off" placeholder="例：要收據、飯多 x2、準時到">
+        <input id="poNote" class="inp" autocomplete="off" placeholder="例：要收據 x2、飯多、準時到">
 
         <div class="btn-pair po-form-acts">
           <button id="poSaveBtn" class="btn add big" type="button">儲存</button>
