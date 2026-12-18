@@ -1,7 +1,7 @@
 /* 添飯預訂＋外送工具 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.15.1（2026-12）';
+const VERSION = 'v1.16.0（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -302,11 +302,12 @@ function searchCustomers(q) {
 
 function renderCustomers() {
   const list = searchCustomers($('custSearch').value);
+  const pinSvg = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
   $('custList').innerHTML = list.length ? list.map((c) => `
     <div class="item">
       <div class="main">
         <div class="nm">${esc(c.name)}</div>
-        <div class="ad">${esc(c.address)}</div>
+        <div class="ad ad-loc">${pinSvg}<span>${esc(c.address)}</span></div>
         ${c.note ? `<div class="ad">📌 ${esc(c.note)}</div>` : ''}
         ${c.lat == null ? `<div class="geo-bad">⚠️ ${c.geo ? esc(c.geo) : '尚未定位（連網後自動定位）'}</div>` : ''}
       </div>
@@ -1315,6 +1316,31 @@ function setPoStyle(st) {
   renderPoMenu();
 }
 
+function syncDoubleMainOptions(changedSide) {
+  const selA = $('poDoubleA');
+  const selB = $('poDoubleB');
+  if (!selA || !selB) return;
+  const optsA = [...selA.options];
+  const optsB = [...selB.options];
+  if (!optsA.length || !optsB.length) return;
+  if (selA.value && selA.value === selB.value) {
+    if (changedSide === 'B') {
+      const alt = optsA.find((o) => o.value !== selB.value);
+      if (alt) selA.value = alt.value;
+    } else {
+      const alt = optsB.find((o) => o.value !== selA.value);
+      if (alt) selB.value = alt.value;
+    }
+  }
+  const valA = selA.value;
+  const valB = selB.value;
+  optsB.forEach((o) => { o.disabled = o.value === valA; });
+  optsA.forEach((o) => { o.disabled = o.value === valB; });
+  if ($('poDoubleGuardHint') && valA && valB) {
+    $('poDoubleGuardHint').textContent = `同品項防呆已啟用：主菜 2 已停用「${valA}」、主菜 1 已停用「${valB}」`;
+  }
+}
+
 function initDoubleSelectors() {
   const mains = PREORDER_MENU.filter((m) => m.canDouble);
   const opts = mains.map((m) => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join('');
@@ -1323,12 +1349,14 @@ function initDoubleSelectors() {
     $('poDoubleB').innerHTML = opts;
     if (mains.length >= 2) $('poDoubleB').value = mains[1].name;
   }
+  syncDoubleMainOptions();
 }
 
 function openDoublePanel() {
   const panel = $('poDoublePanel');
   if (!panel) return;
   if (!$('poDoubleA').options.length) initDoubleSelectors();
+  syncDoubleMainOptions();
   $('poDoubleQty').value = 1;
   panel.classList.remove('hidden');
 }
@@ -1341,14 +1369,22 @@ function renderPoMenu() {
     const k = `${it.kind}|${it.name}|${it.style || ''}`;
     countMap[k] = (countMap[k] || 0) + (Number(it.qty) || 0);
   });
+  const plusSvg = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>';
+  const tuneSvg = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
   const bentos = PREORDER_MENU.filter((m) => m.kind === 'bento');
   grid.innerHTML = bentos.map((m) => {
     const price = poStyle === '簡單吃' ? m.simplePrice : m.bentoPrice;
     const cnt = countMap[`bento|${m.name}|${poStyle}`] || 0;
+    const rightMark = cnt
+      ? `<span class="po-dish-badge mono">${cnt}</span>`
+      : `<span class="po-dish-plus${m.isDouble ? ' is-double-ic' : ''}" aria-hidden="true">${m.isDouble ? tuneSvg : plusSvg}</span>`;
+    const priceTxt = m.isDouble ? `${fmtMoney(price)} · 自選兩主菜` : fmtMoney(price);
     return `<button type="button" class="po-dish-btn${cnt ? ' picked' : ''}${m.isDouble ? ' is-double' : ''}" data-pomenu="${esc(m.name)}">
-      <span class="po-dish-name">${esc(m.name)}</span>
-      <span class="po-dish-price mono">${fmtMoney(price)}</span>
-      ${cnt ? `<span class="po-dish-badge mono">${cnt}</span>` : ''}
+      <span class="po-dish-top">
+        <span class="po-dish-name">${esc(m.name)}</span>
+        ${rightMark}
+      </span>
+      <span class="po-dish-price mono">${priceTxt}</span>
     </button>`;
   }).join('');
 
@@ -1388,6 +1424,8 @@ function updatePoRowCalc(row, it) {
 function renderPoSelected() {
   const box = $('poSelectedList');
   if (!box) return;
+  if ($('poSelectedWrap')) $('poSelectedWrap').classList.toggle('has-items', poItems.length > 0);
+  if ($('poSelectedTitle')) $('poSelectedTitle').textContent = poItems.length ? `已選品項（${poItems.length} 項）` : '已選品項';
   if (!poItems.length) {
     box.innerHTML = '<div class="po-sel-empty">請點上方菜單加入品項，或輸入自訂品項</div>';
   } else {
@@ -1836,7 +1874,7 @@ function renderPoList() {
     const itemsSummary = (p.items || []).map((it) => `${poItemLabel(it)} ×${it.qty}`).join('、');
     const isDelivery = p.mode === 'delivery';
     const editedAfterPrint = p.printedAt && p.updatedAt && p.updatedAt > p.printedAt + 1000;
-    return `<div class="po-card${p.id === editingPoId ? ' editing' : ''}${p.id === flashPoId ? ' flash' : ''}" data-poid="${esc(p.id)}">
+    return `<div class="po-card ${isDelivery ? 'is-delivery' : 'is-pickup'}${p.id === editingPoId ? ' editing' : ''}${p.id === flashPoId ? ' flash' : ''}" data-poid="${esc(p.id)}">
       <div class="po-card-top">
         <div class="po-card-time mono">${esc(p.time)}</div>
         <span class="po-mode-tag ${isDelivery ? 'delivery' : 'pickup'}">${isDelivery ? '🛵 外送' : '🏪 自取'}</span>
@@ -2220,6 +2258,8 @@ function bind() {
     });
   }
   initDoubleSelectors();
+  if ($('poDoubleA')) $('poDoubleA').addEventListener('change', () => syncDoubleMainOptions('A'));
+  if ($('poDoubleB')) $('poDoubleB').addEventListener('change', () => syncDoubleMainOptions('B'));
   if ($('poDoubleAddBtn')) {
     $('poDoubleAddBtn').addEventListener('click', () => {
       const a = $('poDoubleA').value, b = $('poDoubleB').value;
