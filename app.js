@@ -1,7 +1,7 @@
-/* 添飯預訂＋外送工具 — 前端程式（不含任何客戶資料或密碼） */
+/* 添飯預訂單與路線規劃工具 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.16.1（2026-12）';
+const VERSION = 'v1.16.2（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -1089,7 +1089,7 @@ function applyMode() {
   document.body.classList.toggle('mode-driver', mode === 'driver');
   document.body.classList.toggle('mode-login', mode === 'login');
   if (mode !== 'admin') document.body.classList.remove('mode-preorder');
-  document.querySelector('.brand').lastChild.textContent = mode === 'driver' ? `外送員 ${settings.driver}` : '添飯預訂＋外送工具';
+  document.querySelector('.brand').lastChild.textContent = mode === 'driver' ? `外送員 ${settings.driver}` : '添飯預訂單與路線規劃工具';
   if (mode === 'driver') { showPage('driver'); renderDriver(); }
   else if (mode === 'login') showPage('login');
   else if (document.querySelector('#page-login.active, #page-driver.active') || !document.querySelector('.page.active')) {
