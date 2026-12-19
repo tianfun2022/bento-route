@@ -1,7 +1,7 @@
 /* 添飯預訂＋外送工具 — 前端程式（不含任何客戶資料或密碼） */
 'use strict';
 
-const VERSION = 'v1.16.0（2026-12）';
+const VERSION = 'v1.16.1（2026-12）';
 const TOLERANCE = 15;          // 容許誤差（分鐘）
 const ROAD_FACTOR = 1.3;       // 離線時：直線距離 × 1.3 ≈ 實際道路距離
 
@@ -1972,6 +1972,8 @@ body{background:#fff;color:#000;font-family:"Noto Sans TC","PingFang TC","Micros
 .rcpt-time-item{white-space:nowrap}
 .rcpt-total-row{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 8px;font-size:64px;font-weight:900;border-top:3px solid #000;padding:7px 4px 4px;margin-top:7px}
 .rcpt-total-val{white-space:nowrap}
+.rcpt-cut-line{display:flex;align-items:center;gap:12px;margin:28px 0;padding:12px 0;font-size:32px;font-weight:900;color:#000;letter-spacing:2px;white-space:nowrap}
+.rcpt-cut-line::before,.rcpt-cut-line::after{content:"";flex:1;border-top:3px dashed #000}
 `;
 
 function wrapReceiptDoc(bodyHtml, title) {
@@ -2011,6 +2013,24 @@ function buildPreorderSlipBody(p, { reprint = false, isTest = false } = {}) {
 
 function buildPreorderSlipHtml(p, opt = {}) {
   return wrapReceiptDoc(buildPreorderSlipBody(p, opt), '添飯 預訂單');
+}
+
+function sortPreordersByTime(list) {
+  return (list || [])
+    .map((p, idx) => ({ p, idx }))
+    .sort((a, b) => toMin(a.p.time) - toMin(b.p.time) || a.idx - b.idx)
+    .map((x) => x.p);
+}
+
+function buildBatchPreordersBody(list) {
+  const sorted = sortPreordersByTime(list);
+  return sorted
+    .map((p) => buildPreorderSlipBody(p, { reprint: false }))
+    .join('<div class="rcpt-cut-line"><span>✂ 剪裁線 ✂</span></div>');
+}
+
+function buildBatchPreordersHtml(list) {
+  return wrapReceiptDoc(buildBatchPreordersBody(list), '添飯 預訂單');
 }
 
 function buildDailySummaryBody(date, list) {
@@ -2077,6 +2097,19 @@ function printPreorderSlip(p, { reprint = false, alreadyStamped = false } = {}) 
     markPreorderChanged(p);
     saveAll(); renderPoList(); updateBadge(); sync();
   }
+  return sendToPassPrnt(htmlDoc);
+}
+
+function printAllPreorders(list) {
+  const sorted = sortPreordersByTime(list);
+  if (!sorted.length) { toast('這一天還沒有預訂單'); return ''; }
+  const htmlDoc = buildBatchPreordersHtml(sorted);
+  const now = Date.now();
+  sorted.forEach((p) => {
+    p.printedAt = now;
+    markPreorderChanged(p);
+  });
+  saveAll(); renderPoList(); updateBadge(); sync();
   return sendToPassPrnt(htmlDoc);
 }
 
@@ -2441,6 +2474,20 @@ function bind() {
     });
   }
 
+  if ($('poPrintAllOrdersBtn')) {
+    $('poPrintAllOrdersBtn').addEventListener('click', () => {
+      const list = poActiveOn(poViewDate);
+      if (!list.length) return toast('這一天還沒有預訂單');
+      printAllPreorders(list);
+    });
+  }
+  if ($('poPreviewAllOrdersBtn')) {
+    $('poPreviewAllOrdersBtn').addEventListener('click', () => {
+      const list = poActiveOn(poViewDate);
+      if (!list.length) return toast('這一天還沒有預訂單');
+      openPrintPreview('當日預訂單預覽（80mm 熱感紙）', buildBatchPreordersBody(list), buildBatchPreordersHtml(list));
+    });
+  }
   if ($('poPrintSummaryBtn')) {
     $('poPrintSummaryBtn').addEventListener('click', () => {
       const list = poActiveOn(poViewDate);

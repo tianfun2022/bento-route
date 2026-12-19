@@ -1395,7 +1395,53 @@ body.mode-preorder main { padding-bottom: calc(28px + env(safe-area-inset-bottom
   font-weight: 600;
   margin-bottom: 6px;
 }
-.po-summary-acts { margin-top: 12px; }
+.po-summary-acts {
+  margin-top: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.po-summary-acts .btn {
+  padding: 12px 10px;
+  white-space: nowrap;
+}
+.po-summary-previews {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+.po-preview-btn {
+  margin-top: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: .86rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-low);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  gap: 6px;
+  white-space: nowrap;
+}
+.po-preview-btn .ic {
+  width: 16px;
+  height: 16px;
+  color: var(--secondary);
+}
+.po-preview-btn:hover {
+  background: var(--surface-mid);
+  border-color: var(--outline);
+  color: var(--ink);
+}
+.po-preview-btn:hover .ic {
+  color: var(--primary);
+}
+@media (max-width: 420px) {
+  .po-summary-acts { gap: 8px; }
+  .po-summary-acts .btn { padding: 10px 8px; font-size: .95rem; gap: 6px; }
+  .po-summary-acts .btn .ic { width: 18px; height: 18px; }
+  .po-summary-previews { gap: 8px; }
+  .po-preview-btn { font-size: .82rem; padding: 6px 8px; }
+}
 
 /* ================= 預訂表單：自取／外送切換 ================= */
 .po-mode-seg { gap: 10px; margin-bottom: 4px; }
@@ -2230,6 +2276,8 @@ body.mode-preorder main { padding-bottom: calc(28px + env(safe-area-inset-bottom
 .rcpt-time-item { white-space: nowrap; }
 .rcpt-total-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; font-size: 46px; font-weight: 900; border-top: 2.5px solid #000; padding: 6px 3px 3px; margin-top: 6px; }
 .rcpt-total-val { white-space: nowrap; }
+.rcpt-cut-line { display: flex; align-items: center; gap: 8px; margin: 18px 0; padding: 8px 0; font-size: 22px; font-weight: 900; color: #000; letter-spacing: 1px; white-space: nowrap; }
+.rcpt-cut-line::before, .rcpt-cut-line::after { content: ""; flex: 1; border-top: 2px dashed #000; }
 
 .print-area { display: none; }
 
@@ -2271,6 +2319,7 @@ body.mode-preorder main { padding-bottom: calc(28px + env(safe-area-inset-bottom
   #printArea .rcpt-note-empty { font-size: 26px; }
   #printArea .rcpt-times { font-size: 30px; gap: 3px 12px; }
   #printArea .rcpt-total-row { font-size: 42px; }
+  #printArea .rcpt-cut-line { font-size: 20px; margin: 16px 0; padding: 8px 0; }
   .rcpt-mode {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
